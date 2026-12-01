@@ -8,3 +8,9 @@ balloon-defense-chat/
 balloon-defense-events/
 balloon-defense-players/
 balloon-defense-admin/
+
+# Playwright MCP screenshots and logs
+.playwright-mcp/
+
+# Windows folder settings
+desktop.ini
