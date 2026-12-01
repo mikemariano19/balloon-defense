@@ -1065,17 +1065,79 @@ window.addEventListener('blur', autoPause);
 window.addEventListener('beforeunload', () => { if (game && !game.over)
     snapshot(); saveProfile(); });
 /* ---------- Modals ---------- */
+/** Leaving Master control by any route (Escape, another window, closing) locks it again: the password is asked next time. */
+function lockMaster() { UI.masterOk = false; UI.masterChange = false; }
+/** Where focus was before a window opened, so closing it puts focus back. */
+let modalReturn: any = null;
 function openModal(name, html, cls?) {
+    if (UI.modal === 'master' && name !== 'master')
+        lockMaster();
+    if (!UI.modal) {
+        const a = document.activeElement;
+        modalReturn = a && a !== document.body && !$('modalCard').contains(a) ? a : null;
+    }
     UI.modal = name;
     const c = $('modalCard');
     c.className = 'card ' + (cls || '');
     c.innerHTML = html;
+    // the window's title names the dialog for screen readers
+    const h = c.querySelector('h1,h2,h3');
+    if (h) {
+        h.id = h.id || 'modalTitle';
+        c.setAttribute('aria-labelledby', h.id);
+    }
+    else
+        c.removeAttribute('aria-labelledby');
+    // live messages are filled a moment after the window is drawn, so screen readers announce them
+    c.querySelectorAll('[data-live]').forEach((el: any) => liveText(el, el.dataset.live));
     $('modal').classList.add('on');
+    // keyboard focus moves into the new window (a field the window focuses itself takes over a moment later)
+    if (!c.contains(document.activeElement))
+        c.focus({ preventScroll: true });
     return c;
 }
+/** Sets a live message's text so it is announced again even when the same text repeats. */
+function liveText(el, txt) {
+    if (!el)
+        return;
+    el.textContent = '';
+    if (txt)
+        requestAnimationFrame(() => { el.textContent = txt; });
+}
+/** The keyboard stays inside an open window: Tab past the last control wraps to the first, and back. */
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !UI.modal)
+        return;
+    const c = $('modalCard'), list = [...c.querySelectorAll('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])')]
+        .filter((el: any) => !el.disabled && el.offsetParent !== null) as any[];
+    if (!list.length) {
+        e.preventDefault();
+        c.focus();
+        return;
+    }
+    const first = list[0], last = list[list.length - 1], at = document.activeElement;
+    if (!c.contains(at) || at === c) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+    }
+    else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+    }
+    else if (e.shiftKey && at === first) {
+        e.preventDefault();
+        last.focus();
+    }
+}, true);
 function closeModal() {
+    if (UI.modal === 'master')
+        lockMaster();
     UI.modal = null;
     $('modal').classList.remove('on');
+    const back = modalReturn;
+    modalReturn = null;
+    if (back && document.contains(back))
+        back.focus({ preventScroll: true });
     // logged out: nothing of the game shows, so closing anything goes back to the sign-in page
     if (document.body.classList.contains('locked') && !loggedIn())
         openLogin(UI.loginNote);
@@ -3122,7 +3184,7 @@ function openMaster() {
         : `<p class="lead">No master password yet. Set one now: whoever knows it can reset passwords and delete or restore accounts on every PC.</p>
       <div class="pwpair"><div><label class="lbl" for="mpIn">New master password</label><input id="mpIn" type="password" maxlength="40" autocomplete="new-password" placeholder="At least 4 characters"></div>
       <div><label class="lbl" for="mp2In">Type it again</label><input id="mp2In" type="password" maxlength="40" autocomplete="new-password"></div></div>`}
-    </form><div class="err" id="mpErr"></div>
+    </form><div class="err" id="mpErr" role="alert"></div>
     <div class="row"><button class="btn" data-act="${loggedIn() ? 'close' : 'signin'}">${loggedIn() ? 'Cancel' : 'Back'}</button><button class="btn primary" data-act="master-unlock">${set ? 'Open' : 'Set master password'}</button></div>`);
     const go = (e) => { if (e.key === 'Enter')
         masterAction('master-unlock', null); };
@@ -3149,11 +3211,11 @@ function renderMaster(msg?) {
     const list = masterAccounts();
     const row = (a) => `<tr class="${a.deleted ? 'gone' : ''}"><td class="who"><div class="wc">${avatarSVG(Object.assign({}, a.id, { uid: a.uid }), 30)}<span><b>${esc(a.id.name)}${a.id.tag ? '<em>#' + esc(a.id.tag) + '</em>' : ''}</b>
       <small>${a.deleted ? 'Deleted' + (a.at ? ' ' + agoShort(a.at) : '') : (a.online ? 'Online' : 'Offline') + ' · ' + (a.pw ? 'has a password' : 'no password')}</small></span></div></td>
-      <td class="acts">${a.deleted ? `<button class="btn small primary" data-act="master-restore" data-uid="${esc(a.uid)}">Restore account</button>`
-        : `<button class="btn small" data-act="master-reset" data-uid="${esc(a.uid)}" ${a.pw ? '' : 'disabled title="No password to reset"'}>Reset password</button><button class="btn small danger" data-act="master-delete" data-uid="${esc(a.uid)}">Delete account</button>`}</td></tr>`;
+      <td class="acts">${a.deleted ? `<button class="btn small primary" data-act="master-restore" data-uid="${esc(a.uid)}" aria-label="Restore the account of ${esc(a.id.name)}">Restore account</button>`
+        : `<button class="btn small" data-act="master-reset" data-uid="${esc(a.uid)}" aria-label="Reset the password of ${esc(a.id.name)}" ${a.pw ? '' : 'disabled title="No password to reset"'}>Reset password</button><button class="btn small danger" data-act="master-delete" data-uid="${esc(a.uid)}" aria-label="Delete the account of ${esc(a.id.name)}">Delete account</button>`}</td></tr>`;
     openModal('master', `<div class="cardhead"><h2>Master control</h2><button class="iconbtn x" data-act="master-close"><img src="assets/ui/close.svg" alt="Close"></button></div>
     <p class="muted small" style="margin:0 0 8px"><b>Reset password</b>: the player makes a new password at their next log-in. <b>Delete account</b>: removed from every PC (its backups stay, so it can be restored). <b>Restore account</b>: brought back from its backups, with its password.</p>
-    ${msg ? `<div class="mmsg">${esc(msg)}</div>` : ''}
+    ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}
     <div class="histwrap mtable"><table class="mastertable"><tbody>${list.map(row).join('') || '<tr><td class="muted">No accounts yet.</td></tr>'}</tbody></table></div>
     <div class="row" style="justify-content:space-between"><span><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-ws">📅 World Boss schedule</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
 }
@@ -3172,9 +3234,9 @@ function renderMasterWs(msg?, err?) {
     const row = (elite) => {
         const x = s[elite ? 'e' : 'n'];
         return `<tr><td class="l"><b>${elite ? 'Elite' : 'Normal'}</b><small class="muted">${elite ? '2.5x HP, 15% faster · its #1 is the Champion' : 'the normal build'}</small></td>
-        <td data-label="Day"><select data-ws="${elite ? 'e' : 'n'}" data-f="d">${WB_DAYS.map((d, i) => `<option value="${i}"${i === x.d ? ' selected' : ''}>${d}</option>`).join('')}</select></td>
-        <td data-label="Opens"><input type="time" data-ws="${elite ? 'e' : 'n'}" data-f="s" value="${wsTime(x.s)}"></td>
-        <td data-label="Closes"><input type="time" data-ws="${elite ? 'e' : 'n'}" data-f="e" value="${wsTime(x.e)}" max="23:59"></td></tr>`;
+        <td data-label="Day"><select data-ws="${elite ? 'e' : 'n'}" data-f="d" aria-label="${elite ? 'Elite' : 'Normal'} day">${WB_DAYS.map((d, i) => `<option value="${i}"${i === x.d ? ' selected' : ''}>${d}</option>`).join('')}</select></td>
+        <td data-label="Opens"><input type="time" data-ws="${elite ? 'e' : 'n'}" data-f="s" value="${wsTime(x.s)}" aria-label="${elite ? 'Elite' : 'Normal'} opens (PH time)"></td>
+        <td data-label="Closes"><input type="time" data-ws="${elite ? 'e' : 'n'}" data-f="e" value="${wsTime(x.e)}" max="23:59" aria-label="${elite ? 'Elite' : 'Normal'} closes (PH time)"></td></tr>`;
     };
     const status = wbOpenMode() ? '<b class="okc">' + (wbOpenMode() === 'elite' ? 'Elite' : 'Normal') + ' is open now</b>, until ' + wbPhClock(wbOpenEnd())
         : 'Next: ' + (wbNextStart().elite ? 'Elite' : 'Normal') + ' on ' + wsDate(wbNextStart().at) + ', ' + wbPhClock(wbNextStart().at);
@@ -3182,7 +3244,7 @@ function renderMasterWs(msg?, err?) {
     <p class="muted small" style="margin:0 0 8px">Pick the day and the hours of each fight, in <b>Philippine time</b> (UTC+8). Each week has one boss and map, fought once as Normal and once as Elite; an event's week runs Saturday to Friday.
       The Champion is announced one minute after the later fight ends. A change starts <b>this week</b> if none of this week's fights has started yet, otherwise <b>next week</b>, so no board loses runs. Every PC on the shared folder gets it.${cfg ? ' Last saved ' + agoShort(cfg.at) + '.' : ''}</p>
     ${Share.connected() ? '' : '<div class="warnline">The shared folder isn\'t connected: this schedule is only kept on this PC.</div>'}
-    ${msg ? `<div class="mmsg">${esc(msg)}</div>` : ''}<div class="err" id="wsErr">${err ? esc(err) : ''}</div>
+    ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}<div class="err" id="wsErr" role="alert" data-live="${err ? esc(err) : ''}"></div>
     <div class="histwrap"><table class="wbtable wbsetup wssetup"><thead><tr><th class="l">Fight</th><th>Day</th><th>Opens</th><th>Closes</th></tr></thead>
     <tbody>${row(false)}${row(true)}</tbody></table></div>
     <p class="small" style="margin:8px 0 2px">${status} (PH time)</p>
@@ -3226,27 +3288,29 @@ function saveMasterWs(sched) {
 }
 /** 5.1.1: World Boss setup in master control: each boss's name, HP, defense, start money, lives and summon size.
     Saved with the master control data, so every PC on the shared folder uses it. Runs already going keep their build. */
+/** Screen-reader names of the World Boss setup columns. */
+const WB_FIELD_NAMES = { hp: 'HP', def: 'damage taken %', cash: 'start money', lives: 'lives', count: 'summon size', swarm: 'swarm %', str: 'strength %', gold: 'gold gain %', aura: 'aura DEF %' };
 function renderMasterWb(msg?, err?) {
     const cur = wbPick(wbWeek()).boss.id, num = (id, f, v, min, max, step = 1) =>
-        `<input type="number" data-boss="${id}" data-f="${f}" value="${v}" min="${min}" max="${max}" step="${step}">`;
+        `<input type="number" data-boss="${id}" data-f="${f}" value="${v}" min="${min}" max="${max}" step="${step}" aria-label="${esc(WB_DEFAULTS.find(x => x.id === id).name)}: ${WB_FIELD_NAMES[f]}">`;
     const row = (b) => {
         const d = WB_DEFAULTS.find(x => x.id === b.id), changed = ['name', 'hp', 'def', 'cash', 'lives', 'count', 'swarm', 'str', 'gold', 'aura'].some(k => b[k] !== d[k]);
         return `<tr${b.id === cur ? ' class="now"' : ''}><td>${wbImg(b.id, 'wbart sm')}</td>
-        <td class="l"><input type="text" data-boss="${b.id}" data-f="name" value="${esc(b.name)}" maxlength="20" placeholder="${esc(d.name)}"><small class="muted">${b.id === cur ? '<b class="okc">This week</b> · ' : ''}${esc(d.speed)} · default ${esc(d.name)}${changed ? ' · <b>changed</b>' : ''}</small></td>
+        <td class="l"><input type="text" data-boss="${b.id}" data-f="name" value="${esc(b.name)}" maxlength="20" placeholder="${esc(d.name)}" aria-label="${esc(d.name)}: name"><small class="muted">${b.id === cur ? '<b class="okc">This week</b> · ' : ''}${esc(d.speed)} · default ${esc(d.name)}${changed ? ' · <b>changed</b>' : ''}</small></td>
         <td>${num(b.id, 'hp', b.hp, WB_LIMITS.hp[0], WB_LIMITS.hp[1], 1000)}</td>
         <td>${num(b.id, 'def', Math.round(b.def * 100), WB_LIMITS.def[0] * 100, WB_LIMITS.def[1] * 100, 5)}</td>
         <td>${num(b.id, 'cash', b.cash, WB_LIMITS.cash[0], WB_LIMITS.cash[1], 500)}</td>
         <td>${num(b.id, 'lives', b.lives, WB_LIMITS.lives[0], WB_LIMITS.lives[1], 100)}</td>
         <td>${num(b.id, 'count', b.count, WB_LIMITS.count[0], WB_LIMITS.count[1])}</td>
 ${WB_MODS.map(m => '        <td>' + num(b.id, m.k, b[m.k] || 0, WB_LIMITS[m.k][0], WB_LIMITS[m.k][1], 5) + '</td>').join('')}
-        <td><button class="btn small" data-act="master-wbdef" data-boss="${b.id}" title="Put this boss back to its default build">Default</button></td></tr>`;
+        <td><button class="btn small" data-act="master-wbdef" data-boss="${b.id}" title="Put this boss back to its default build" aria-label="Put ${esc(d.name)} back to its default build">Default</button></td></tr>`;
     };
     const cfg = adminData().wb;
     openModal('master', `<div class="cardhead"><h2>World Boss setup</h2><button class="iconbtn x" data-act="master-back"><img src="assets/ui/close.svg" alt="Close"></button></div>
     <p class="muted small" style="margin:0 0 8px"><b>Damage taken</b>: 100% is normal defense, 60% takes 40% less damage, 150% takes 50% more. <b>Summon</b>: balloons per summon. <b>Swarm</b>: more or fewer balloons per summon. <b>Strength</b>: summoned balloons' health. <b>Gold gain</b>: cash from pops and rounds. <b>Aura DEF</b>: balloons near the boss take this much less damage. 0 = off.
       Changes reach every PC on the shared folder; runs already going keep the build they started with.${cfg ? ' Last saved ' + agoShort(cfg.at) + '.' : ''}</p>
     ${Share.connected() ? '' : '<div class="warnline">The shared folder isn\'t connected: this setup is only kept on this PC.</div>'}
-    ${msg ? `<div class="mmsg">${esc(msg)}</div>` : ''}<div class="err" id="wbErr">${err ? esc(err) : ''}</div>
+    ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}<div class="err" id="wbErr" role="alert" data-live="${err ? esc(err) : ''}"></div>
     <div class="histwrap"><table class="wbtable wbsetup"><thead><tr><th></th><th class="l">Name</th><th>HP</th><th>Damage taken %</th><th>Start money</th><th>Lives</th><th>Summon</th><th>Swarm %</th><th>Strength %</th><th>Gold gain %</th><th>Aura DEF %</th><th></th></tr></thead>
     <tbody>${WB_BOSSES.map(row).join('')}</tbody></table></div>
     <div class="row" style="justify-content:space-between"><button class="btn danger" data-act="master-wbreset">Reset all to default</button>
@@ -3293,15 +3357,15 @@ function renderMasterTw(msg?, err?) {
     const row = (type) => {
         const d = TD[type], has = twFieldsOf(type), cur = TW_CFG[type] || {}, changed = Object.keys(cur).length > 0;
         return `<tr${changed ? ' class="now"' : ''}><td class="l"><b>${esc(d.name)}</b><small class="muted">${changed ? '<b class="okc">changed</b> · ' : ''}$${d.cost.toLocaleString()} normally</small></td>`
-            + TW_FIELDS.map(fd => `<td>${has[fd.k] ? `<input type="number" data-tw="${type}" data-f="${fd.k}" value="${cur[fd.k] || 100}" min="${fd.lo}" max="${fd.hi}" step="5" class="${twClass(fd.k, cur[fd.k] || 100)}">` : '<span class="muted">—</span>'}</td>`).join('')
-            + `<td><button class="btn small" data-act="master-twdef" data-tw="${type}" title="Put this tower back to normal">Default</button></td></tr>`;
+            + TW_FIELDS.map(fd => `<td>${has[fd.k] ? `<input type="number" data-tw="${type}" data-f="${fd.k}" value="${cur[fd.k] || 100}" min="${fd.lo}" max="${fd.hi}" step="5" class="${twClass(fd.k, cur[fd.k] || 100)}" aria-label="${esc(d.name)}: ${fd.name.toLowerCase()} %">` : '<span class="muted">—</span>'}</td>`).join('')
+            + `<td><button class="btn small" data-act="master-twdef" data-tw="${type}" title="Put this tower back to normal" aria-label="Put ${esc(d.name)} back to normal">Default</button></td></tr>`;
     };
     const cfg = adminData().tw;
     openModal('master', `<div class="cardhead"><h2>Tower setup</h2><button class="iconbtn x" data-act="master-back"><img src="assets/ui/close.svg" alt="Close"></button></div>
     <p class="muted small" style="margin:0 0 8px"><b>100%</b> is normal. Above 100% buffs (more damage, faster attacks, more range, pierce or income), below nerfs.
       For <b>Place cost</b> and <b>Upgrade cost</b>, above 100% makes the tower more expensive. Every PC on the shared folder gets these; games in progress pick them up too.${cfg ? ' Last saved ' + agoShort(cfg.at) + '.' : ''}</p>
     ${Share.connected() ? '' : '<div class="warnline">The shared folder isn\'t connected: this setup is only kept on this PC.</div>'}
-    ${msg ? `<div class="mmsg">${esc(msg)}</div>` : ''}<div class="err" id="twErr">${err ? esc(err) : ''}</div>
+    ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}<div class="err" id="twErr" role="alert" data-live="${err ? esc(err) : ''}"></div>
     <div class="histwrap"><table class="wbtable wbsetup twsetup"><thead><tr><th class="l">Tower</th>${TW_FIELDS.map(fd => `<th>${fd.name} %</th>`).join('')}<th></th></tr></thead>
     <tbody>${SHOP.map(row).join('')}</tbody></table></div>
     <div class="row" style="justify-content:space-between"><button class="btn danger" data-act="master-twreset">Reset all to normal</button>
@@ -3328,6 +3392,23 @@ function readMasterTw(only?) {
     }
     return { at: Date.now(), towers };
 }
+/** True while an unlocked Master control window is on screen: a save that finishes later only redraws it then. */
+function masterLive() { return UI.modal === 'master' && UI.masterOk; }
+/** A save that failed: says so on the open screen and gives the button back, so it can be tried again. */
+function masterFail(b, errId) {
+    return (e) => {
+        console.warn('Master control save failed', e);
+        if (!masterLive())
+            return;
+        const why = 'Couldn\'t save: the shared folder didn\'t answer. Check it is connected and try again.';
+        if (b && document.contains(b))
+            b.disabled = false;
+        if (errId && $(errId))
+            liveText($(errId), why);
+        else
+            renderMaster(why);
+    };
+}
 function masterAction(a, b) {
     if (a === 'master')
         return openMaster();
@@ -3335,7 +3416,9 @@ function masterAction(a, b) {
         const pw = $('mpIn').value;
         if (masterSet() && !UI.masterChange) {
             if (!checkMaster(pw)) {
-                $('mpErr').textContent = 'Wrong master password';
+                liveText($('mpErr'), 'Wrong master password');
+                $('mpIn').focus();
+                $('mpIn').select();
                 return;
             }
             UI.masterOk = true;
@@ -3343,12 +3426,15 @@ function masterAction(a, b) {
         }
         const why = pwProblem(pw, $('mp2In') ? $('mp2In').value : pw);
         if (why) {
-            $('mpErr').textContent = why;
+            liveText($('mpErr'), why);
             return;
         }
         UI.masterChange = false;
         UI.masterOk = true;
-        Share.saveAdmin({ master: makePw(pw), resets: {} }).then(() => renderMaster('Master password saved.'));
+        if (b)
+            b.disabled = true;
+        Share.saveAdmin({ master: makePw(pw), resets: {} }).then(() => { if (masterLive())
+            renderMaster('Master password saved.'); }).catch(masterFail(b, 'mpErr'));
         return;
     }
     if (!UI.masterOk)
@@ -3365,7 +3451,7 @@ function masterAction(a, b) {
         UI.masterChange = true;
         openModal('master', `<div class="cardhead"><h2>Change master password</h2></div><form onsubmit="return false" autocomplete="off">
         <div class="pwpair"><div><label class="lbl" for="mpIn">New master password</label><input id="mpIn" type="password" maxlength="40" autocomplete="new-password"></div>
-        <div><label class="lbl" for="mp2In">Type it again</label><input id="mp2In" type="password" maxlength="40" autocomplete="new-password"></div></div></form><div class="err" id="mpErr"></div>
+        <div><label class="lbl" for="mp2In">Type it again</label><input id="mp2In" type="password" maxlength="40" autocomplete="new-password"></div></div></form><div class="err" id="mpErr" role="alert"></div>
         <div class="row"><button class="btn" data-act="master-back">Cancel</button><button class="btn primary" data-act="master-unlock">Save</button></div>`);
     }
     else if (a === 'master-back') {
@@ -3386,15 +3472,16 @@ function masterAction(a, b) {
         }
         const sched = a === 'master-wsreset' ? WS_DEFAULT : readMasterWs();
         if (typeof sched === 'string') {
-            $('wsErr').textContent = sched;
+            liveText($('wsErr'), sched);
             return;
         }
         b.disabled = true;
         saveMasterWs(sched).then(when => {
-            renderMasterWs('World Boss schedule saved' + (Share.connected() ? ' for every PC' : ' on this PC') + '. It starts ' + when);
+            if (masterLive())
+                renderMasterWs('World Boss schedule saved' + (Share.connected() ? ' for every PC' : ' on this PC') + '. It starts ' + when);
             if ($('menu').classList.contains('on'))
                 renderBoards();
-        });
+        }).catch(masterFail(b, 'wsErr'));
     }
     else if (a === 'master-twsave' || a === 'master-twdef' || a === 'master-twreset') {
         if (a === 'master-twreset' && !b.dataset.armed) {
@@ -3405,15 +3492,17 @@ function masterAction(a, b) {
         const one = a === 'master-twdef' ? b.dataset.tw : '';
         const cfg = a === 'master-twreset' ? { at: Date.now(), towers: {} } : readMasterTw(one);
         if (typeof cfg === 'string') {
-            $('twErr').textContent = cfg;
+            liveText($('twErr'), cfg);
             return;
         }
+        b.disabled = true;
         Share.saveAdmin({ master: null, resets: {}, tw: cfg }).then(() => {
             if (game && game.towers)
                 recalcAll();
-            renderMasterTw(a === 'master-twreset' ? 'Every tower is back to normal.'
+            if (masterLive())
+                renderMasterTw(a === 'master-twreset' ? 'Every tower is back to normal.'
                 : one ? TD[one].name + ' is back to normal.' : 'Tower setup saved' + (Share.connected() ? ' for every PC.' : ' on this PC.'));
-        });
+        }).catch(masterFail(b, 'twErr'));
     }
     else if (a === 'master-wbsave' || a === 'master-wbdef' || a === 'master-wbreset') {
         if (a === 'master-wbreset' && !b.dataset.armed) {
@@ -3424,15 +3513,17 @@ function masterAction(a, b) {
         const one = a === 'master-wbdef' ? b.dataset.boss : '';
         const cfg = a === 'master-wbreset' ? { at: Date.now(), bosses: {} } : readMasterWb(one);
         if (typeof cfg === 'string') {
-            $('wbErr').textContent = cfg;
+            liveText($('wbErr'), cfg);
             return;
         }
+        b.disabled = true;
         Share.saveAdmin({ master: null, resets: {}, wb: cfg }).then(() => {
-            renderMasterWb(a === 'master-wbreset' ? 'All four bosses are back to their default builds.'
+            if (masterLive())
+                renderMasterWb(a === 'master-wbreset' ? 'All four bosses are back to their default builds.'
                 : one ? WB_BOSSES.find(x => x.id === one).name + ' is back to its default build.' : 'World Boss setup saved' + (Share.connected() ? ' for every PC.' : ' on this PC.'));
             if ($('menu').classList.contains('on'))
                 renderBoards();
-        });
+        }).catch(masterFail(b, 'wbErr'));
     }
     else if (a === 'master-reset' && acc) {
         if (!b.dataset.armed) {
@@ -3440,7 +3531,9 @@ function masterAction(a, b) {
             b.textContent = 'Click again to reset';
             return;
         }
-        Share.saveAdmin({ master: null, resets: { [uid]: Date.now() } }).then(() => { Share.syncSoon(); renderMaster('Password of ' + acc.id.name + ' reset. They make a new one at their next log-in.'); });
+        b.disabled = true;
+        Share.saveAdmin({ master: null, resets: { [uid]: Date.now() } }).then(() => { Share.syncSoon(); if (masterLive())
+            renderMaster('Password of ' + acc.id.name + ' reset. They make a new one at their next log-in.'); }).catch(masterFail(b, ''));
     }
     else if (a === 'master-delete' && acc) {
         if (!b.dataset.armed) {
@@ -3457,7 +3550,8 @@ function masterAction(a, b) {
             return Share.tombstone(uid, look, 'admin').then(ok => ({ ok, r }));
         }).then(({ ok, r }) => {
             if (!ok && !r.removed) {
-                renderMaster('Couldn\'t delete ' + look.name + ': connect the shared folder first.');
+                if (masterLive())
+                    renderMaster('Couldn\'t delete ' + look.name + ': connect the shared folder first.');
                 return;
             }
             if (wasMe || r.wasActive) {
@@ -3466,18 +3560,20 @@ function masterAction(a, b) {
                 setTimeout(() => location.reload(), 1200);
                 return;
             }
-            renderMaster(look.name + ' was deleted' + (ok ? ' on every PC.' : ' from this PC (connect the shared folder to delete it everywhere).'));
+            if (masterLive())
+                renderMaster(look.name + ' was deleted' + (ok ? ' on every PC.' : ' from this PC (connect the shared folder to delete it everywhere).'));
             buildMenu();
-        });
+        }).catch(masterFail(b, ''));
     }
     else if (a === 'master-restore' && acc) {
         b.disabled = true;
         b.textContent = 'Restoring…';
         Share.restoreAccount(uid).then(why => {
-            renderMaster(why ? 'Couldn\'t restore: ' + why + '.' : acc.id.name + ' is back. They can log in on any PC.');
+            if (masterLive())
+                renderMaster(why ? 'Couldn\'t restore: ' + why + '.' : acc.id.name + ' is back. They can log in on any PC.');
             if (!why)
                 buildMenu();
-        });
+        }).catch(masterFail(b, ''));
     }
     return true;
 }
