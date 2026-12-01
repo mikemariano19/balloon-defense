@@ -57,3 +57,40 @@ test('World Boss schedule: the newest save wins when two PCs merge', () => {
   assert.strictEqual(E.mergeAdmin(b, a).ws.at, 9);
   assert.strictEqual(E.mergeAdmin(a, {}).ws.at, 5);
 });
+
+const thuAt = E => E.wbDayStart(46, false) + 3600e3;
+const toRound = (E, r) => { E.game.round = r - 1; E.wbNextRound(false); E.update(0.01); };
+
+test('World Boss: a tier that is not popped stays out when the next one comes, so two bosses share the map', () => {
+  const E = loadEngine();
+  E.createProfile({ name: 'Tia' });
+  E.run('wbNow = () => ' + thuAt(E));
+  E.createGame({ mode: 'worldboss', wbBoss: 'wbbrood', wbMap: 'wb-arena', wbWeek: 46 });
+  E.startRound();
+  const g = E.game, w = g.wb;
+  toRound(E, 40);
+  const t1 = w.ref;
+  for (let i = 0; i < 50; i++) E.update(0.1);
+  toRound(E, 60);
+  const live = E.wbLive();
+  assert.strictEqual(live.map(b => b.tier).sort().join(), '1,2', 'round 60: tier 2 joins tier 1');
+  const t2 = live.find(b => b.tier === 2);
+  assert.ok(t1.dist > t2.dist, 'tier 2 starts at the beginning of the road, tier 1 is further on');
+  assert.strictEqual(w.ref, t1, 'the boss bar follows the boss closest to the END');
+  // each boss summons on its own timer
+  g.balloons = g.balloons.filter(b => E.BT[b.type].wb); g.spawnQ = [];
+  t1.summonT = 0; t2.summonT = 0; t1.castT = t2.castT = 0;
+  for (let i = 0; i < 151; i++) E.update(0.1);
+  assert.strictEqual(g.balloons.filter(b => !b.dead && !E.BT[b.type].wb && !b.wr).length, 8, 'both summon: 4 + 4 balloons');
+  // anger belongs to one boss
+  E.damageBalloon(t2, 20000 * 0.9 / 0.8, 'sharp', null);
+  assert.ok(t2.angry && !t1.angry, 'tier 2 is angry, tier 1 is not');
+  // popping the leader: the bar moves to the other one; the run goes on
+  E.damageBalloon(t1, 1e9, 'sharp', null);
+  assert.deepStrictEqual([w.tiers, w.ref, g.over], [1, t2, false], 'tier 1 popped, tier 2 still out');
+  assert.ok(w.angry, 'the bar shows tier 2 angry');
+  // the second boss reaching the END still ends the run
+  t2.dist = g.paths[0].len - 0.1; t2.castT = 0;
+  E.update(0.1);
+  assert.ok(g.over && w.escaped && w.escTier === 2, 'tier 2 reached the END: the run is over');
+});

@@ -256,7 +256,7 @@ test('World Boss run (5.2): rounds from 1, each round pays, tier 1 on round 40 w
   }
 });
 
-test('World Boss tiers: rounds 40, 60, 80, 100, 120 with 10k-50k HP; skulls; a tier waits for the last one; pop all five to win', () => {
+test('World Boss tiers: rounds 40, 60, 80, 100, 120 with 10k-50k HP; skulls; a tier comes on its round even if the last is out; pop all five to win', () => {
   const E = loadEngine();
   E.createProfile({ name: 'Tia' });
   setClock(E, thuAt(E));
@@ -279,15 +279,15 @@ test('World Boss tiers: rounds 40, 60, 80, 100, 120 with 10k-50k HP; skulls; a t
   E.damageBalloon(t2, 20000 * 0.3 / 0.8, 'sharp', null);
   assert.ok(t2.bossStage === 2 && w.angry, 'the last skull: angry');
   E.damageBalloon(t2, 1e9, 'sharp', null);
-  // tier 3 is not popped by round 100: tier 4 waits, then comes as soon as tier 3 is popped
+  // tier 3 is not popped by round 100: tier 4 comes anyway, and both are on the map
   toRound(E, 80);
   assert.deepStrictEqual([w.ref.tier, w.ref.hp], [3, 30000]);
+  const t3 = w.ref;
   toRound(E, 100);
-  assert.strictEqual(w.ref.tier, 3, 'tier 4 waits for tier 3');
-  E.damageBalloon(w.ref, 1e9, 'sharp', null);
-  E.update(0.01);
-  assert.deepStrictEqual([w.ref.tier, w.ref.hp], [4, 40000], 'then it comes at once');
-  E.damageBalloon(w.ref, 1e9, 'sharp', null);
+  assert.strictEqual(E.wbLive().map(b => b.tier).sort().join(), '3,4', 'tier 4 comes on round 100 while tier 3 is still out');
+  assert.strictEqual(w.ref, t3, 'the boss bar shows the one closest to the END');
+  for (const b of E.wbLive()) E.damageBalloon(b, 1e9, 'sharp', null);
+  assert.deepStrictEqual([w.tiers, w.ref], [4, null], 'both popped');
   toRound(E, 120);
   assert.deepStrictEqual([w.ref.tier, w.ref.hp, w.ref.skulls], [5, 50000, 5]);
   E.damageBalloon(w.ref, 1e9, 'sharp', null);

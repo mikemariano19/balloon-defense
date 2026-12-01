@@ -693,7 +693,7 @@ function damageBalloon(b, dmg, dtype, src, bm) {
             b.numT = .25;
         }
     }
-    else if (game.wb && game.wb.boss.aura > 0 && game.wb.ref && !game.wb.ref.dead && Math.hypot(b.x - game.wb.ref.x, b.y - game.wb.ref.y) <= WB_AURA_R)
+    else if (game.wb && game.wb.boss.aura > 0 && wbLive().some(x => Math.hypot(b.x - x.x, b.y - x.y) <= WB_AURA_R))
         dmg *= Math.max(0, 1 - game.wb.boss.aura / 100); // the boss's aura shields the balloons near it
     if (!d.wb && game.wb)
         game.wb.damage += Math.min(dmg, b.hp); // World Boss: damage to its balloons counts too (layer by layer, as they pop)
@@ -781,7 +781,7 @@ function leakValue(b) { return BT[b.type].boss ? Math.ceil(b.hp) : Math.ceil(b.h
    PLAY starts round 1. Rounds go on by themselves: the next one starts WB_ROUND_GAP seconds after this one's balloons
    are all popped, or after WB_ROUND_MAX seconds. Every round pays like a normal round (round bonus, income towers,
    Gold Mine lives, XP; Gold Mine cash comes every MINE_PAY_TIME seconds). Tier n comes at the start of round
-   WB_TIER_ROUNDS[n - 1] (40, 60, 80, 100, 120), but only once tier n - 1 is popped.The boss walks the road very slowly (wbWalkTime) and stops to summon balloons on a timer that speeds
+   WB_TIER_ROUNDS[n - 1] (40, 60, 80, 100, 120), even when tier n - 1 is still out: then both bosses are on the map (5.3.1).The boss walks the road very slowly (wbWalkTime) and stops to summon balloons on a timer that speeds
    up (wbSummonGap); its balloons get 1% stronger every minute (wbStrength) and take lives when they get through. When
    its health drops past a skull it uses its skill (WB_SKILLS); at the last skull it gets angry. The boss can't be
    frozen, stunned or slowed. The run ends when all five tiers are popped (a win), the boss reaches the END, lives reach
@@ -791,6 +791,17 @@ const WB_KILL_BONUS = 10;
 function wbTierStats(n, elite, boss = game.wb.boss) {
     const t = WB_TIERS[Math.max(0, Math.min(WB_TIERS.length - 1, n - 1))];
     return { hp: Math.round((boss.hp || WB_HP) * t.hp * (elite ? WB_ELITE.hp : 1)), spd: t.spd * (elite ? WB_ELITE.spd : 1), skulls: t.skulls + (elite ? WB_ELITE.skulls : 0) };
+}
+/** The World Bosses on the map now (more than one when a tier wasn't popped before the next one came). */
+function wbLive(g = game) { return g.balloons.filter(b => !b.dead && BT[b.type].wb); }
+/** w.ref is the boss closest to the END (the one the boss bar shows); w.angry is that boss's mood. */
+function wbSyncRef(w = game.wb) {
+    let lead = null;
+    for (const b of wbLive())
+        if (!lead || b.dist > lead.dist)
+            lead = b;
+    w.ref = lead;
+    w.angry = !!(lead && lead.angry);
 }
 /** The round the next tier comes on (0 when all five are out). */
 function wbNextTierRound(w = game.wb) { return w.tier < WB_TIERS.length ? WB_TIER_ROUNDS[w.tier] : 0; }
@@ -828,12 +839,13 @@ function wbSpawnTier() {
     Object.assign(b, { tier: n, skulls: st.skulls, bossStage: 0, shieldT: 0, dashT: 0, castT: 0 });
     // the same walk time on every map: speed = road length / walk time
     b.spdMul = (path.len / (wbWalkTime(w.boss) / st.spd)) / (BASE_SPEED * BT[id].spd);
+    b.angry = false;
+    b.summonT = 0;
+    const before = wbLive().length;
     g.balloons.push(b);
-    w.ref = b;
-    w.angry = false;
-    w.summonT = 0;
+    wbSyncRef(w);
     onBoss(b);
-    toast('Round ' + g.round + ' · tier ' + n + ': ' + w.boss.name + ' is here! Pop it before it reaches the END.', 'warn');
+    toast('Round ' + g.round + ' · tier ' + n + ': ' + w.boss.name + ' is here!' + (before ? ' Tier ' + (n - 1) + ' is still out: ' + (before + 1) + ' bosses on the map!' : ' Pop it before it reaches the END.'), 'warn');
     Sound.play('boss');
 }
 /** A tier was popped: the next one comes on its round (or now, if that round has passed). Popping tier 5 wins the run. */
@@ -841,8 +853,7 @@ function wbTierPopped(b) {
     const g = game, w = g.wb;
     PROFILE.bosses++;
     w.tiers++;
-    w.ref = null;
-    w.angry = false;
+    wbSyncRef(w);
     Sound.play('chime');
     if (w.tiers >= WB_TIERS.length) {
         w.killed = true;
@@ -850,8 +861,9 @@ function wbTierPopped(b) {
         wbEnd(true);
         return;
     }
-    const next = wbNextTierRound(w);
-    toast('Tier ' + w.tiers + ' popped!' + (next > g.round ? ' Tier ' + (w.tier + 1) + ' comes on round ' + next + '.' : ' Here comes tier ' + (w.tier + 1) + '!'), 'good');
+    const next = wbNextTierRound(w), out = wbLive();
+    toast('Tier ' + b.tier + ' popped!' + (out.length ? ' Tier ' + out.map(x => x.tier).sort((p, q) => p - q).join(' and ') + ' still out.' : '')
+        + (next > g.round ? ' Tier ' + (w.tier + 1) + ' comes on round ' + next + '.' : next ? ' Here comes tier ' + (w.tier + 1) + '!' : ''), 'good');
 }
 /** Skulls on the health bar: one at every 1/(skulls+1) of its health. Each one passed uses the boss's skill. */
 function wbSkullCheck(b) {
@@ -874,8 +886,9 @@ function wbSkill(b, last) {
     addShake(6);
     Sound.play('boss');
     if (last) { // the flaming skull: angry for the rest of this tier
-        w.angry = true;
+        b.angry = true;
         b.spdMul *= 1.25;
+        wbSyncRef(w);
         toast(w.boss.name + ' is angry! Faster, and it summons more often.', 'warn');
     }
     else
@@ -890,20 +903,20 @@ function wbTick(dt) {
     }
     w.t += dt;
     g.hpMult = hpMultFor(g.round);
-    // the next tier, on its round (or as soon as the one before it is popped)
-    if (!(w.ref && !w.ref.dead) && w.tier < WB_TIERS.length && g.round >= wbNextTierRound(w))
+    // the next tier comes on its round, even if the one before it is still out (5.3.1: then both are on the map)
+    if (w.tier < WB_TIERS.length && g.round >= wbNextTierRound(w))
         wbSpawnTier();
-    const boss = w.ref && !w.ref.dead ? w.ref : null;
-    if (boss) {
+    for (const boss of wbLive()) {
         boss.shieldT = Math.max(0, (boss.shieldT || 0) - dt);
         boss.dashT = Math.max(0, (boss.dashT || 0) - dt);
         boss.castT = Math.max(0, (boss.castT || 0) - dt);
-        w.summonT += dt;
-        if (w.summonT >= wbSummonGap(w.t, w.boss.every) * (w.angry ? 0.7 : 1)) {
-            w.summonT = 0;
+        boss.summonT = (boss.summonT || 0) + dt;
+        if (boss.summonT >= wbSummonGap(w.t, w.boss.every) * (boss.angry ? 0.7 : 1)) {
+            boss.summonT = 0;
             wbSummon(boss);
         }
     }
+    wbSyncRef(w);
     // rounds keep going while the boss is out: the next one once this round's balloons are all popped
     const busy = g.spawnQ.length > 0 || g.balloons.some(b => !b.dead && b.wr === g.round);
     w.clearT = busy ? 0 : (w.clearT || 0) + dt;
@@ -1781,7 +1794,8 @@ function update(dt) {
         if (b.dist >= path.len && wbBoss) { // the World Boss reached the END: the run is over
             b.dist = path.len;
             g.wb.escaped = true;
-            toast(BT[b.type].name + ' reached the END!', 'bad');
+            g.wb.escTier = b.tier;
+            toast(BT[b.type].name + ' (tier ' + b.tier + ') reached the END!', 'bad');
             Sound.play('leak');
             wbEnd(false);
             return;

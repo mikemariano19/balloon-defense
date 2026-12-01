@@ -553,7 +553,7 @@ function drawWorldBoss(c, b, d, time) {
         c.stroke();
         c.restore();
     }
-    drawWbAura(c, b.x, y, R, tier, elite, time, game && game.wb && game.wb.angry);
+    drawWbAura(c, b.x, y, R, tier, elite, time, !!b.angry);
     c.save();
     c.globalAlpha = .88;
     if (!drawSpr(c, "balloons/" + b.type, b.x, y, s, 80, 86))

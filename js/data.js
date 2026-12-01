@@ -521,7 +521,8 @@ const PATH_COL = ['#4fc3f7', '#ffb74d', '#ba68c8'];
 /** Release notes, newest first (the News panel on the home page). */
 const NEWS = [
     { v: '5.3.1', date: '2026-12-01', items: [
-            'Master control: World Boss schedule. Pick the day and the hours (PH time) of the Normal and the Elite fight, for every PC on the shared folder. By default Normal is on Thursday and Elite on Friday, 7:30 AM to 5:00 PM.'
+            'Master control: World Boss schedule. Pick the day and the hours (PH time) of the Normal and the Elite fight, for every PC on the shared folder. By default Normal is on Thursday and Elite on Friday, 7:30 AM to 5:00 PM.',
+            'World Boss: a tier no longer waits for the one before it. It comes on its round (40, 60, 80, 100, 120) even if the last tier is still out, so two (or more) bosses can be on the map at once. Each one summons and gets angry on its own; the boss bar shows the one closest to the END.'
         ] },
     { v: '5.3', date: '2026-11-28', items: [
             'Heroes: Fern Fletch, Ember Vale, Sergeant Flint and Willow Moss are listed above the towers in every game (not Primary Only). Place one per game, like a tower; it levels up from 1 to 10 as you clear rounds, unlocks skills, and gets two abilities on Z (level 3) and X (level 10).',
@@ -642,7 +643,7 @@ const WB_MAPS = [
         paths: [[[-30, 72], [864, 72], [864, 216], [96, 216], [96, 360], [864, 360], [864, 504], [-30, 504]]] }
 ];
 /* 5.2: a World Boss fight is played in rounds, like a normal game, from round 1. Tier n comes at the start of round
-   WB_TIER_ROUNDS[n - 1] (40, 60, 80, 100, 120), but never before tier n - 1 is popped. Rounds keep going while a boss
+   WB_TIER_ROUNDS[n - 1] (40, 60, 80, 100, 120), even when tier n - 1 is still out (both are then on the map). Rounds keep going while a boss
    is out, and every round pays its round bonus (Gold Mines pay every 10 seconds). All five must be popped before round
    WB_LAST_ROUND (140).
    Tier HP is a share of the boss's HP (master control): 10,000 / 20,000 / 30,000 / 40,000 / 50,000 by default. Each tier

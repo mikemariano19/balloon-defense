@@ -127,7 +127,7 @@ function onWorldBossEnd(res) {
     openModal('end', `${res.killed ? `<div class="confetti">${Array.from({ length: 24 }, (_, i) => `<i style="--i:${i};--c:${['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#ce93d8'][i % 5]}"></i>`).join('')}</div>` : ''}
     <div style="text-align:center"><img class="wbart big" src="assets/balloons/${w.boss.id}.svg" alt=""><h2>${res.killed ? esc(w.boss.name) + ' defeated!' : 'World Boss run over'}</h2>
     <p class="lead">${res.killed ? 'You popped all ' + WB_TIERS.length + ' tiers! Kill bonus: ' + (WB_KILL_BONUS * Math.max(0, g.lives)).toLocaleString() + ' (' + WB_KILL_BONUS + ' per life left).'
-        : w.escaped ? 'Tier ' + w.tier + ' reached the END after ' + mins + ' min.' : g.round >= WB_LAST_ROUND ? 'Round ' + WB_LAST_ROUND + ' came: all ' + WB_TIERS.length + ' tiers must be popped before it.' : 'The balloons broke through on round ' + g.round + '.'}</p></div>
+        : w.escaped ? 'Tier ' + (w.escTier || w.tier) + ' reached the END after ' + mins + ' min.' : g.round >= WB_LAST_ROUND ? 'Round ' + WB_LAST_ROUND + ' came: all ' + WB_TIERS.length + ' tiers must be popped before it.' : 'The balloons broke through on round ' + g.round + '.'}</p></div>
     <div class="bigstats">${res.killed ? `<div><b>${fmtClock(w.t)}</b><span>Time · ${Math.max(0, g.lives).toLocaleString()} lives</span></div>` : `<div><b>${w.tiers} / ${WB_TIERS.length}</b><span>Tiers popped · ${res.score.toLocaleString()} damage</span></div>`}<div><b>${mine ? '#' + mine.rank : '—'}</b><span>Rank today (${w.elite ? 'Elite' : 'Normal'})</span></div><div><b>${mine ? wbResult(mine) : '0'}</b><span>Your best today</span></div></div>
     ${res.best ? '<p class="runline"><b class="newbest">New best today!</b></p>' : ''}${txpLine()}
     <div class="row"><button class="btn" data-act="menu"><img class="icon" src="assets/ui/home.svg" alt="">Home</button><button class="btn primary big" data-act="wbfight">Fight again</button></div>`);
@@ -290,19 +290,19 @@ function refreshHUD(force) {
     $('bossbar').classList.toggle('wb', wbOn);
     $('bossbar').classList.toggle('elite', wbOn && !!g.wb.elite);
     if (wbOn) { // World Boss (5.2): name, 5 stars (one lit for each tier that has come), skulls, health, next tier
-        const w = g.wb, b = w.ref && !w.ref.dead ? w.ref : null, next = wbNextTierRound(w);
-        const nameKey = w.tier + ':' + w.tiers + ':' + (b ? 1 : 0) + ':' + g.round;
+        const w = g.wb, b = w.ref && !w.ref.dead ? w.ref : null, next = wbNextTierRound(w), out = wbLive(g), live = out.map(x => x.tier);
+        const nameKey = w.tier + ':' + w.tiers + ':' + live.join(',') + ':' + (b ? b.tier : 0) + ':' + g.round;
         if ($('bossName').dataset.k !== nameKey) {
             $('bossName').dataset.k = nameKey;
             $('bossName').innerHTML = esc(BT[w.boss.id].name.toUpperCase()) + (w.elite ? ' <i class="wbelite">ELITE</i>' : '')
                 + ' <span class="wbstars" title="Boss tier ' + Math.max(1, w.tier) + ' of ' + WB_TIERS.length + '">'
-                + WB_TIERS.map((_, i) => `<i class="${i < w.tier ? 'lit' : ''}${i === w.tier - 1 && b ? ' now' : ''}" title="Tier ${i + 1} (round ${WB_TIER_ROUNDS[i]})${i < w.tiers ? ': popped' : i === w.tier - 1 && b ? ': fighting now' : ''}">★</i>`).join('')
+                + WB_TIERS.map((_, i) => `<i class="${i < w.tier ? 'lit' : ''}${live.includes(i + 1) ? ' now' : ''}" title="Tier ${i + 1} (round ${WB_TIER_ROUNDS[i]})${live.includes(i + 1) ? ': on the map' : i < w.tier ? ': popped' : ''}">★</i>`).join('')
                 + '</span>';
         }
         const pct = b ? Math.max(0, 100 * b.hp / b.maxHp) : 0;
         $('bossHp').style.width = pct + '%';
         $('bossHp').style.backgroundSize = pct > 0 ? (10000 / pct) + '% 100%' : '';
-        const key = b ? 'wb' + w.tier + ':' + b.bossStage : 'wbx';
+        const key = b ? 'wb' + b.tier + ':' + b.bossStage : 'wbx';
         if ($('bossMarks').dataset.k !== key) {
             $('bossMarks').dataset.k = key;
             $('bossMarks').innerHTML = !b ? '' : Array.from({ length: b.skulls }, (_, i) => {
@@ -310,7 +310,7 @@ function refreshHUD(force) {
                 return `<i class="bmark${b.bossStage > i ? ' past' : b.bossStage === i ? ' next' : ''}${last ? ' fire' : ''}" style="left:${f * 100}%" title="${last ? 'Gets angry' : 'Uses its skill'} at ${Math.round(f * 100)}% health">${SKULL}</i>`;
             }).join('');
         }
-        $('bossTxt').textContent = b ? Math.ceil(b.hp).toLocaleString() + ' / ' + b.maxHp.toLocaleString() + (b.shieldT > 0 ? ' · SHIELD' : w.angry ? ' · ANGRY' : '') + (next ? ' · next boss R' + next : '')
+        $('bossTxt').textContent = b ? (out.length > 1 ? 'Tier ' + b.tier + ' (closest to the END) · ' : '') + Math.ceil(b.hp).toLocaleString() + ' / ' + b.maxHp.toLocaleString() + (b.shieldT > 0 ? ' · SHIELD' : b.angry ? ' · ANGRY' : '') + (out.length > 1 ? ' · ' + out.length + ' bosses out' : '') + (next ? ' · next boss R' + next : '')
             : next ? 'Next boss on round ' + next + (next > g.round ? ' (in ' + (next - g.round) + ')' : '') : '';
     }
     else if (boss) {
@@ -2802,7 +2802,7 @@ function wbInfoHTML() {
       <li>On <b>${esc(wbAnnounceTxt())}</b> (PH time) the <b>World Boss Champion</b> is announced to every player, even in the middle of a game (it pauses): #1 on the Elite board (or on the Normal board if nobody played Elite). Everyone also gets a notification with the top 3.</li>
       <li>You start with the boss's lives (<b>${p.boss.lives.toLocaleString()}</b> this week) and its start money. Press <b>PLAY</b> to start round 1.</li>
       <li>It is played in <b>rounds</b>, like a normal game. The next round starts by itself as soon as this round's balloons are popped (or after ${WB_ROUND_MAX} seconds), and <b>rounds keep going while a boss is out</b>. Every round pays its round bonus and Gold Mines pay every ${MINE_PAY_TIME} seconds, so farms keep making money.</li>
-      <li>The boss comes in <b>${WB_TIERS.length} tiers</b>, one every 20 rounds: on <b>rounds ${WB_TIERS_TXT()}</b>. A tier only comes once the one before it is popped. <b>Pop all ${WB_TIERS.length} before round ${WB_LAST_ROUND}</b> to win. The stars on the boss bar show its tier.</li>
+      <li>The boss comes in <b>${WB_TIERS.length} tiers</b>, one every 20 rounds: on <b>rounds ${WB_TIERS_TXT()}</b>. A tier comes on its round even if the one before it is still out: then <b>both bosses are on the map</b>, so pop each tier before the next one comes. <b>Pop all ${WB_TIERS.length} before round ${WB_LAST_ROUND}</b> to win. The stars on the boss bar show its tier.</li>
       <li>Each tier walks the road very slowly towards the <b>END</b>, and stands still for a moment every time it summons. If it gets there, <b>the run is over</b>. Later tiers have more HP and walk a little faster. Tier HP this week, Normal: <b>${tierHp(false)}</b>. Elite: <b>${tierHp(true)}</b>, and it walks 15% faster.</li>
       <li><b>Skulls</b> on its health bar: when its health drops past one it uses its skill (this week: <b>${esc(WB_SKILLS[p.boss.skill] || '')}</b>). At the last, flaming skull it gets <b>angry</b>: 25% faster, and it summons more often. Elite has one more skull on every tier.</li>
       <li>The boss can't be frozen, stunned or slowed. Towers with extra damage to blimps do that extra damage to it too.</li>
