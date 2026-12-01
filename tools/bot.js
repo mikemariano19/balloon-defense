@@ -73,6 +73,18 @@ function step(E, a, pts) {
   return true;
 }
 
+/** A fresh walk through the build order: each call buys what the cash allows, in order. One per game. */
+function spender() {
+  let pi = 0, li = 0;
+  return (E, pts) => {
+    for (let guard = 0; guard < 40; guard++) {
+      const a = pi < PLAN.length ? PLAN[pi] : LOOP[li % LOOP.length];
+      if (!step(E, a, pts)) break;
+      if (pi < PLAN.length) pi++; else li++;
+    }
+  };
+}
+
 /**
  * Plays one game. opts: { maxRounds, dt, abilities }.
  * Returns { won, round, lives, cash, towers, seconds }.
@@ -86,16 +98,12 @@ function playBot(E, mapId, diffKey, mode = 'standard', opts = {}) {
   E.createGame({ mapIdx, diffKey, mode });
   const pts = samples(E);
   if (opts.setup) opts.setup(E, pts);
-  let pi = 0, li = 0;
+  const spend = spender();
   const g = () => E.game;
   while (!g().over && g().round < maxRounds && !(g().won && g().round >= g().diff.end)) {
     // spend money between rounds
     if (opts.beforeSpend) opts.beforeSpend(E, pts);
-    for (let guard = 0; guard < 40; guard++) {
-      const a = pi < PLAN.length ? PLAN[pi] : LOOP[li % LOOP.length];
-      if (!step(E, a, pts)) break;
-      if (pi < PLAN.length) pi++; else li++;
-    }
+    spend(E, pts);
     E.startRound();
     let t = 0;
     while (g().inRound && !g().over && t < 600) {
@@ -107,4 +115,4 @@ function playBot(E, mapId, diffKey, mode = 'standard', opts = {}) {
   return { won: g().won, round: g().round, lives: g().lives, cash: Math.floor(g().cash), towers: g().towers.length, seconds: g().time };
 }
 
-module.exports = { playBot, bestSpot, samples };
+module.exports = { playBot, spender, bestSpot, samples };
