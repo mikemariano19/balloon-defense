@@ -883,8 +883,8 @@ function wbSkill(b, last) {
 }
 function wbTick(dt) {
     const g = game, w = g.wb;
-    if (w.k >= 0 && wbNow() >= wbDayEnd(w.k, w.elite)) { // 5:00 PM: the event is over, and so is this run
-        toast('5:00 PM: the World Boss event is over. Your damage counts!', 'warn');
+    if (w.k >= 0 && wbNow() >= wbDayEnd(w.k, w.elite)) { // the fight's closing time: the event is over, and so is this run
+        toast("Time's up: today's World Boss fight is over. Your damage counts!", 'warn');
         wbEnd(false);
         return;
     }
@@ -984,7 +984,7 @@ function compareWb(a, b) {
 function wbRecord(g = game) {
     if (!g || !g.wb || g.wb.k < 0 || g.ua)
         return false;
-    const now = wbNow(); // only while the event is open (a few seconds' grace for the run that ends at 5:00 PM)
+    const now = wbNow(); // only while the event is open (a few seconds' grace for the run that ends at closing time)
     if (now < wbDayStart(g.wb.k, g.wb.elite) || now > wbDayEnd(g.wb.k, g.wb.elite) + WB_ANNOUNCE_MS)
         return false;
     const s = wbScore(g), hist = store.get('wbHist', {}), k = wbKey(g.wb.k, g.wb.elite), cur = hist[k];

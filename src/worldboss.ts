@@ -1,50 +1,97 @@
-/* Balloon Defense — World Boss schedule and boards (5.0, two days a week since 5.2). The game rules for a World Boss
-   run are in engine.ts. Each week has one boss and map, fought twice, both from 7:30 AM to 5:00 PM Philippine time
-   (UTC+8): Normal on Thursday and Elite on Friday. Each day has its own Top 10 board. The champion (gold on the Elite
-   board, or on the Normal board if nobody played Elite) is announced on Friday at 5:01 PM and wears the World Boss
-   Legend border until the next champion is announced.
+/* Balloon Defense — World Boss schedule and boards (5.0, two days a week since 5.2, set in master control since 5.3.1).
+   The game rules for a World Boss run are in engine.ts. Each week has one boss and map, fought twice: Normal and
+   Elite, each on its own day and hours, Philippine time (UTC+8). By default Normal is on Thursday and Elite on Friday,
+   both 7:30 AM to 5:00 PM; master control can change the days and hours (WB_SCHED, profile.ts). Each day has its own
+   board. The champion (gold on the Elite board, or on the Normal board if nobody played Elite) is announced one minute
+   after the later of the two fights ends and wears the World Boss Legend border until the next champion is announced.
    Every PC works out the same boss and map from the week number, so no server is needed.
    No DOM access at load time, so the tests can load this file too. */
 const WB_EPOCH = Date.UTC(2026, 0, 2, 9, 0, 0); // Friday 2 Jan 2026, 5:00 PM in the Philippines
 const WB_WEEK_MS = 7 * 864e5;
-const WB_OPEN_MS = 9.5 * 36e5; // the fight is open for 9.5 hours: 7:30 AM to 5:00 PM
-const WB_ANNOUNCE_MS = 60e3; // the champion is announced one minute after the end (5:01 PM)
+const WB_BASE = WB_EPOCH + 7 * 36e5; // Saturday 3 Jan 2026, 12:00 AM in the Philippines: an event's week runs Saturday to Friday
+const WB_PH_MS = 8 * 36e5; // Philippine time is UTC+8
+const WB_ANNOUNCE_MS = 60e3; // the champion is announced one minute after the last fight ends
 const WB_FIRST = 45; // the first event on this schedule (Friday 20 Nov 2026); older scores were tests and never count
+const WB_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** The clock. A function so the tests can move it. */
 function wbNow() { return Date.now(); }
-/** The event coming up or running at `now` (its number). It ends on Friday at 5:00 PM: wbEndsAt(k). */
-function wbWeek(now = wbNow()) { return Math.floor((now - WB_EPOCH) / WB_WEEK_MS); }
-/** Friday (Elite) 5:00 PM and 7:30 AM. */
-function wbEndsAt(k) { return WB_EPOCH + (k + 1) * WB_WEEK_MS; }
-function wbStartsAt(k) { return wbEndsAt(k) - WB_OPEN_MS; }
-/** One day of event k: Thursday (Normal) or Friday (Elite). */
-function wbDayEnd(k, elite) { return wbEndsAt(k) - (elite ? 0 : 864e5); }
-function wbDayStart(k, elite) { return wbDayEnd(k, elite) - WB_OPEN_MS; }
-/** Which fight is open at `now`: 'normal' (Thursday), 'elite' (Friday) or '' (closed). */
+/** The event running or coming up this week (Saturday 12:00 AM to Friday midnight, PH time) at `now`. */
+function wbWeek(now = wbNow()) { return Math.floor((now - WB_BASE) / WB_WEEK_MS); }
+/** The schedule of event k: { n: { d, s, e }, e: { d, s, e } } (weekday, start and end minute, PH time). */
+function wbSched(k) {
+    let s = WS_DEFAULT;
+    for (const x of (typeof WB_SCHED === 'undefined' ? [] : WB_SCHED))
+        if (x.from <= k)
+            s = x;
+    return s;
+}
+/** One day of event k: Normal or Elite. */
+function wbDayOf(k, elite) { return wbSched(k)[elite ? 'e' : 'n']; }
+function wbDayStart(k, elite) { const x = wbDayOf(k, elite); return WB_BASE + k * WB_WEEK_MS + ((x.d + 1) % 7) * 864e5 + x.s * 60e3; }
+function wbDayEnd(k, elite) { const x = wbDayOf(k, elite); return WB_BASE + k * WB_WEEK_MS + ((x.d + 1) % 7) * 864e5 + x.e * 60e3; }
+/** When event k's last fight ends (the champion is announced a minute later), and when its Elite fight starts. */
+function wbEndsAt(k) { return Math.max(wbDayEnd(k, false), wbDayEnd(k, true)); }
+function wbStartsAt(k) { return wbDayStart(k, true); }
+/** When event k's first fight starts. */
+function wbFirstStart(k) { return Math.min(wbDayStart(k, false), wbDayStart(k, true)); }
+/** Which fight is open at `now`: 'normal', 'elite' or '' (closed). */
 function wbOpenMode(now = wbNow()) {
     const k = wbWeek(now);
     if (k < WB_FIRST)
         return '';
-    if (now >= wbDayStart(k, true))
-        return 'elite';
-    return now >= wbDayStart(k, false) && now < wbDayEnd(k, false) ? 'normal' : '';
+    for (const elite of [true, false])
+        if (now >= wbDayStart(k, elite) && now < wbDayEnd(k, elite))
+            return elite ? 'elite' : 'normal';
+    return '';
 }
-/** True while a fight is open (Thursday or Friday, 7:30 AM to 5:00 PM PH time). */
+/** True while a fight is open. */
 function wbOpen(now = wbNow()) { return !!wbOpenMode(now); }
-/** When the open fight ends, or the next one starts (and which one that is). */
+/** When the next fight starts (and which one it is). */
 function wbNextStart(now = wbNow()) {
-    let k = Math.max(WB_FIRST, wbWeek(now));
-    if (now < wbDayStart(k, false))
-        return { at: wbDayStart(k, false), elite: false, k };
-    if (now < wbDayStart(k, true))
-        return { at: wbDayStart(k, true), elite: true, k };
-    k++;
-    return { at: wbDayStart(k, false), elite: false, k };
+    for (let k = Math.max(WB_FIRST, wbWeek(now)), i = 0; i < 3; k++, i++) {
+        const next = [false, true].map(elite => ({ at: wbDayStart(k, elite), elite, k })).filter(x => now < x.at).sort((a, b) => a.at - b.at)[0];
+        if (next)
+            return next;
+    }
+    return { at: wbDayStart(wbWeek(now) + 1, false), elite: false, k: wbWeek(now) + 1 };
 }
 function wbOpenEnd(now = wbNow()) { const m = wbOpenMode(now); return m ? wbDayEnd(wbWeek(now), m === 'elite') : 0; }
-/** The last event whose champion has been announced (Friday 5:01 PM), or -1 before the first one. */
-function wbChampWeek(now = wbNow()) { const k = wbWeek(now - WB_ANNOUNCE_MS) - 1; return k >= WB_FIRST ? k : -1; }
-/** Where a run is kept in wbHist: "46" for the Friday (Elite) fight of event 46, "46n" for its Thursday (Normal) fight.
+/** The last event whose champion has been announced, or -1 before the first one. */
+function wbChampWeek(now = wbNow()) {
+    let k = wbWeek(now);
+    if (now < wbEndsAt(k) + WB_ANNOUNCE_MS)
+        k--;
+    return k >= WB_FIRST ? k : -1;
+}
+/** "7:30 AM": a minute of the day as a clock. */
+function wbClockTxt(min) {
+    const h = Math.floor(min / 60) % 24, m = min % 60;
+    return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+}
+/** "Thursday, 7:30 AM to 5:00 PM" (or "Thu 7:30 AM – 5:00 PM" short). */
+function wbDayTxt(k, elite, short = false) {
+    const x = wbDayOf(k, elite), day = WB_DAYS[x.d];
+    return short ? day.slice(0, 3) + ' ' + wbClockTxt(x.s) + ' – ' + wbClockTxt(x.e) : day + ', ' + wbClockTxt(x.s) + ' to ' + wbClockTxt(x.e);
+}
+/** The event whose schedule to describe: the open one, or the next one. */
+function wbSchedWeek(now = wbNow()) { return wbOpenMode(now) ? wbWeek(now) : wbNextStart(now).k; }
+/** "Normal on Thursday, Elite on Friday, 7:30 AM to 5:00 PM (PH time)", or each with its own hours when they differ. */
+function wbSchedTxt(k = wbSchedWeek(), short = false) {
+    const n = wbDayOf(k, false), e = wbDayOf(k, true), same = n.s === e.s && n.e === e.e;
+    if (short)
+        return same ? 'Normal ' + WB_DAYS[n.d].slice(0, 3) + ' · Elite ' + WB_DAYS[e.d].slice(0, 3) + ' · ' + wbClockTxt(n.s) + ' – ' + wbClockTxt(n.e) + ' (PH time)'
+            : 'Normal ' + wbDayTxt(k, false, true) + ' · Elite ' + wbDayTxt(k, true, true) + ' (PH time)';
+    return same ? 'Normal on ' + WB_DAYS[n.d] + ', Elite on ' + WB_DAYS[e.d] + ', ' + wbClockTxt(n.s) + ' to ' + wbClockTxt(n.e) + ' (PH time)'
+        : 'Normal on ' + wbDayTxt(k, false) + ', Elite on ' + wbDayTxt(k, true) + ' (PH time)';
+}
+/** "Friday at 5:01 PM": when event k's champion is announced (PH time). */
+function wbAnnounceTxt(k = wbSchedWeek()) {
+    const last = wbDayEnd(k, true) >= wbDayEnd(k, false) ? wbDayOf(k, true) : wbDayOf(k, false);
+    return WB_DAYS[last.d] + ' at ' + wbClockTxt(last.e + 1);
+}
+/** "5:00 PM": a time as a PH clock. */
+function wbPhClock(t) { const d = new Date(t + WB_PH_MS); return wbClockTxt(d.getUTCHours() * 60 + d.getUTCMinutes()); }
+/** Where a run is kept in wbHist: "46" for the Elite fight of event 46, "46n" for its Normal fight.
     Results from before 5.2 were all on Fridays, so they stay on the Elite board. */
 function wbKey(k, elite) { return String(k) + (elite ? '' : 'n'); }
 /** A player's best run for one day of event k, only if it was set while that day was open (else null). */
@@ -102,14 +149,14 @@ function wbLeft(t, now = wbNow()) {
     const s = Math.max(0, Math.floor((t - now) / 1000)), d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : m + 'm ' + String(s % 60).padStart(2, '0') + 's';
 }
-/** Notifications about World Boss events this player hasn't been told about yet: the boss is here (Thursday and Friday,
+/** Notifications about World Boss events this player hasn't been told about yet: the boss is here (on both fight days,
     while open), and the results of the last announced event (top 3, your medal). Each has a fixed id, so it is only added once. */
 function wbNotes(players = allPlayers(), now = wbNow()) {
     const k = wbWeek(now), out = [], cur = wbPick(k), me = players.find(p => p.me), mode = wbOpenMode(now);
     if (mode)
         out.push({ id: 'wbstart-' + wbKey(k, mode === 'elite'), kind: 'wb', at: wbDayStart(k, mode === 'elite'),
             text: 'The World Boss is here (' + (mode === 'elite' ? 'Elite' : 'Normal') + '): ' + cur.boss.name + ' on ' + cur.map.name,
-            sub: cur.boss.build + ' · open until 5:00 PM today (PH time)' });
+            sub: cur.boss.build + ' · open until ' + wbPhClock(wbDayEnd(k, mode === 'elite')) + ' today (PH time)' });
     const c = wbChampWeek(now), ch = c < 0 ? null : wbChamp(players, now), prev = ch ? wbBoard(c, players, ch.elite) : [];
     if (prev.length) {
         const p0 = wbPick(c), tag = ch.elite ? 'Elite' : 'Normal';

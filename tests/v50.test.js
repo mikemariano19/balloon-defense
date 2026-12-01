@@ -181,10 +181,10 @@ test('FX-8: Unlock All is gone from saves and settings', () => {
 });
 
 /* ---------- World Boss ---------- */
-test('World Boss schedule: each event ends Friday 5:00 PM Philippine time; never the same boss and map twice in a row', () => {
+test('World Boss schedule: each event ends Friday 5:00 PM Philippine time (weeks turn on Saturday 12:00 AM); never the same boss and map twice in a row', () => {
   const E = loadEngine();
-  const k = E.wbWeek(Date.UTC(2026, 10, 13, 8, 59)); // Fri 13 Nov 2026, 4:59 PM in Manila
-  assert.strictEqual(E.wbWeek(Date.UTC(2026, 10, 13, 9, 0)), k + 1, 'a new event at 5:00 PM');
+  const k = E.wbWeek(Date.UTC(2026, 10, 13, 15, 59)); // Fri 13 Nov 2026, 11:59 PM in Manila
+  assert.strictEqual(E.wbWeek(Date.UTC(2026, 10, 13, 16, 0)), k + 1, 'a new week at Saturday 12:00 AM');
   const end = new Date(E.wbEndsAt(k));
   assert.deepStrictEqual([end.getUTCDay(), end.getUTCHours(), end.getUTCMinutes()], [5, 9, 0], 'Friday 09:00 UTC = 5:00 PM UTC+8');
   const seen = new Set();

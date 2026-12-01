@@ -793,6 +793,8 @@ input.tagin{width:84px!important;letter-spacing:2px}
 .wbtable td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}
 .wbtable td small{display:block}
 .wbsetup input{width:100%;min-width:64px;padding:5px 6px;font-size:13px;box-sizing:border-box}
+.wbsetup select{width:100%;min-width:120px;padding:5px 6px;font-size:13px;box-sizing:border-box}
+@media (max-width:600px){.wssetup thead{display:none}.wssetup tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 8px;border-bottom:1px solid var(--line)}.wssetup td{display:block;padding:0;border:0;text-align:left}.wssetup td.l,.wssetup td[data-label="Day"]{grid-column:1/-1}.wssetup td[data-label]::before{content:attr(data-label);display:block;font-size:11px;color:var(--muted);margin-bottom:3px}.wssetup select,.wssetup input{min-width:0}}
 .wbsetup td.l input{min-width:120px;margin-bottom:2px}
 .wbsetup tr.now td{background:rgba(255,217,61,.07)}
 .wbmaps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}

@@ -215,7 +215,7 @@ const BORDERS = [
     { id: 'perfect', name: 'Flawless', how: '12 perfect clears (0 lives lost)', col: '#ffffff', w: 5, glow: '#80deea' },
     { id: 'streak', name: 'Daily Flame', how: '30-day daily challenge streak', col: '#ff7043', w: 6, dots: '#ffd54f' },
     { id: 'medalist', name: 'Medalist', how: 'Hold 10 gold medals (1st place on 10 stage boards)', col: '#ffd54f', w: 6, rivets: '#fff8e1' },
-    // 5.2.1 champion borders: only the World Boss Champion can wear one, for the 7 days after Friday 5:01 PM. They pick
+    // 5.2.1 champion borders: only the World Boss Champion can wear one, for the 7 days after the champion is announced. They pick
     // which in Edit profile (id.cb, default Boss Slayer); it is never their saved border. Drawn by stormBorder (profile.ts).
     ...[['wblegend', 'Boss Slayer', 'Gold ring, purple flames, gems, shield and swords'],
         ['wbinferno', 'Inferno', 'Black and gold ring wrapped in roaring orange flames'],
@@ -227,7 +227,7 @@ const BORDERS = [
         ['wbballoon', 'Balloon Parade', 'Rainbow balloons circling a gold ring'],
         ['wbshadow', 'Shadow Wings', 'Dark bat wings, black ring and glowing red eyes'],
         ['wbangel', 'Angel Halo', 'White feather wings, pearl ring and a golden halo']]
-        .map(([id, name, desc]) => ({ id, name, desc, how: 'World Boss Champion only (worn for 7 days from Friday 5:01 PM)', col: '#ffc107', w: 8, storm: true, special: true, champ: true }))
+        .map(([id, name, desc]) => ({ id, name, desc, how: 'World Boss Champion only (worn for 7 days from the champion announcement)', col: '#ffc107', w: 8, storm: true, special: true, champ: true }))
 ];
 const CHAMP_BORDER_IDS = BORDERS.filter(b => b.champ).map(b => b.id);
 const NAME_FILTER = ['fuck', 'shit', 'bitch', 'cunt', 'nigg', 'fag', 'dick', 'cock', 'pussy', 'whore', 'slut', 'rape', 'nazi', 'hitler', 'gago', 'ulol', 'kupal', 'pekpek', 'putangina'];
@@ -520,6 +520,9 @@ const MINE_PAY_TIME = 10, MINE_GRACE = 120, MINE_PAYDAY = [5, 8];
 const PATH_COL = ['#4fc3f7', '#ffb74d', '#ba68c8'];
 /** Release notes, newest first (the News panel on the home page). */
 const NEWS = [
+    { v: '5.3.1', date: '2026-12-01', items: [
+            'Master control: World Boss schedule. Pick the day and the hours (PH time) of the Normal and the Elite fight, for every PC on the shared folder. By default Normal is on Thursday and Elite on Friday, 7:30 AM to 5:00 PM.'
+        ] },
     { v: '5.3', date: '2026-11-28', items: [
             'Heroes: Fern Fletch, Ember Vale, Sergeant Flint and Willow Moss are listed above the towers in every game (not Primary Only). Place one per game, like a tower; it levels up from 1 to 10 as you clear rounds, unlocks skills, and gets two abilities on Z (level 3) and X (level 10).',
             'Upgrades: a new Heroes tab next to Towers. See each hero at any level: stats, the round each level comes, abilities and skills. Tab switches, arrows browse.',

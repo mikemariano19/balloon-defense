@@ -138,7 +138,7 @@ function startWorldBoss() {
         return openLogin();
     const mode = wbOpenMode();
     if (!mode) {
-        toast('The World Boss (' + (wbNextStart().elite ? 'Elite' : 'Normal') + ') opens ' + wbOpensTxt() + ' your time (7:30 AM PH time).', 'warn');
+        toast('The World Boss (' + (wbNextStart().elite ? 'Elite' : 'Normal') + ') opens ' + wbOpensTxt() + ' your time (' + wbPhClock(wbNextStart().at) + ' PH time).', 'warn');
         return;
     }
     const k = wbWeek(), p = wbPick(k);
@@ -1465,7 +1465,7 @@ function pickerHTML(d) {
 function champPickHTML(d, opt) {
     if (UI.modal !== 'editprofile' || !d.uid || d.uid !== WB_CHAMP_UID)
         return '';
-    return `<div class="champpick"><div class="cphead"><b>Champion borders</b><small>World Boss Champion only · yours until the next champion is announced (Friday 5:01 PM) · click one to wear it</small></div>
+    return `<div class="champpick"><div class="cphead"><b>Champion borders</b><small>World Boss Champion only · yours until the next champion is announced (${esc(wbAnnounceTxt())}, PH time) · click one to wear it</small></div>
       ${champCardsHTML(d, champBorderId(d.cb), true)}
       <div class="cphead"><b>Champion card backgrounds</b><small>Behind your player card and your profile card · click one to use it</small></div>
       ${champBgCardsHTML(d, champBgId(d.cbg), true)}</div>`;
@@ -1572,7 +1572,7 @@ function authPage(tab, inner) {
     return `<div class="auth">
       <aside class="authside"><div class="authballoons">${balloons}</div>
         <img class="authlogo" src="assets/ui/logo.svg" alt=""><div class="authtitle">Balloon Defense</div>
-        <p>Pop every balloon. Climb the leaderboards. Beat the World Boss every Friday.</p>
+        <p>Pop every balloon. Climb the leaderboards. Beat the World Boss every week.</p>
         <span class="authver">Version ${esc(VERSION.replace(/\.0$/, ''))}</span></aside>
       <section class="authmain">
         <div class="seg ptabs"><button data-act="signin" class="${tab === 'login' ? 'on' : ''}">Log in</button><button data-act="tocreate" class="${tab === 'register' ? 'on' : ''}">Register</button></div>
@@ -2736,8 +2736,8 @@ function wbInfoHTML() {
       <span class="muted">${esc(p.boss.build)} · ${mode ? 'open now, ends ' + new Date(wbOpenEnd()).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + ' (your time) · ' + wbLeft(wbOpenEnd()) + ' left' : 'opens ' + wbOpensTxt() + ' (your time) · in ' + wbLeft(nx.at)}</span></div></div>
     <ul>
       <li>Once a week, everyone fights the same <b>World Boss</b> on the same map. The boss and the map are picked at random each week, never the same pair twice in a row.</li>
-      <li>It is fought twice, both days from <b>7:30 AM to 5:00 PM Philippine time</b>: <b>Normal on Thursday</b> and <b>Elite on Friday</b>. Each day has its own Top 5 board. A run still going at 5:00 PM ends, and its damage counts.</li>
-      <li>At <b>5:01 PM on Friday</b> the <b>World Boss Champion</b> is announced to every player, even in the middle of a game (it pauses): #1 on the Elite board (or on the Normal board if nobody played Elite). Everyone also gets a notification with the top 3.</li>
+      <li>It is fought twice (Philippine time): <b>Normal on ${esc(wbDayTxt(wbSchedWeek(), false))}</b> and <b>Elite on ${esc(wbDayTxt(wbSchedWeek(), true))}</b>. Each day has its own Top 5 board. A run still going at closing time ends, and its damage counts.</li>
+      <li>On <b>${esc(wbAnnounceTxt())}</b> (PH time) the <b>World Boss Champion</b> is announced to every player, even in the middle of a game (it pauses): #1 on the Elite board (or on the Normal board if nobody played Elite). Everyone also gets a notification with the top 3.</li>
       <li>You start with the boss's lives (<b>${p.boss.lives.toLocaleString()}</b> this week) and its start money. Press <b>PLAY</b> to start round 1.</li>
       <li>It is played in <b>rounds</b>, like a normal game. The next round starts by itself as soon as this round's balloons are popped (or after ${WB_ROUND_MAX} seconds), and <b>rounds keep going while a boss is out</b>. Every round pays its round bonus and Gold Mines pay every ${MINE_PAY_TIME} seconds, so farms keep making money.</li>
       <li>The boss comes in <b>${WB_TIERS.length} tiers</b>, one every 20 rounds: on <b>rounds ${WB_TIERS_TXT()}</b>. A tier only comes once the one before it is popped. <b>Pop all ${WB_TIERS.length} before round ${WB_LAST_ROUND}</b> to win. The stars on the boss bar show its tier.</li>
@@ -2785,8 +2785,8 @@ function shortNum(n) {
     const a = Math.abs(n), d = a >= 1e9 ? 1e9 : a >= 1e6 ? 1e6 : a >= 1e3 ? 1e3 : 0;
     return d ? +(n / d).toFixed(1) + (d === 1e9 ? 'b' : d === 1e6 ? 'm' : 'k') : String(Math.round(n));
 }
-/** The event whose boards to show: this week's once Thursday's fight has started, else last week's. */
-function wbBoardWeek(now = wbNow()) { const k = wbWeek(now); return now >= wbDayStart(k, false) ? k : k - 1; }
+/** The event whose boards to show: this week's once its first fight has started, else last week's. */
+function wbBoardWeek(now = wbNow()) { const k = wbWeek(now); return now >= wbFirstStart(k) ? k : k - 1; }
 /** 5.2.1: the champion prize on the World Boss banner: the 10 Champion borders on your own animal. Click for a closer look. */
 function champPrizeStrip() {
     const id = getId() || {}, look = (b) => ({ animal: id.animal || 'fox', style: id.style || 'm', bg: id.bg || 'sky', border: b.id, champ: true });
@@ -2797,7 +2797,7 @@ function champPrizeStrip() {
 function openChampPrize() {
     const id = getId() || {}, me = !!(id.uid && id.uid === WB_CHAMP_UID), cur = champBorderId(id.cb);
     openModal('champprize', `<div class="cardhead"><h2>Champion prize</h2><button class="iconbtn x" data-act="close"><img src="assets/ui/close.svg" alt="Close"></button></div>
-    <p class="lead">The World Boss Champion (Elite #1, announced Friday at 5:01 PM) unlocks all 10 of these borders and 10 card backgrounds for 7 days and can switch between them any time. Nobody else can use them.</p>
+    <p class="lead">The World Boss Champion (Elite #1, announced ${esc(wbAnnounceTxt())}, PH time) unlocks all 10 of these borders and 10 card backgrounds for 7 days and can switch between them any time. Nobody else can use them.</p>
     ${champCardsHTML(id, me ? cur : '', false)}
     <h3 class="cpsub">Champion card backgrounds</h3>
     ${champBgCardsHTML(id, me ? champBgId(id.cbg) : '', false)}
@@ -2827,11 +2827,11 @@ function renderWorldBoss(players = allPlayers()) {
         <div class="wbmeta"><span>Map: <b>${esc(p.map.name)}</b></span><span>HP <b>${p.boss.hp.toLocaleString()}</b></span><span>Start <b>${money(p.boss.cash)}</b> · <b>${p.boss.lives.toLocaleString()}</b> lives</span></div>
         <div class="row left">${open ? '<button class="btn primary big" data-act="wbfight">Fight · ' + (mode === 'elite' ? 'Elite' : 'Normal') + '</button>' : '<button class="btn big" disabled>' + (wbNextStart().elite ? 'Elite' : 'Normal') + ' opens ' + esc(wbOpensTxt()) + '</button>'}</div></div></div>
       ${champPrizeStrip()}
-      <div class="wbfoot muted small">Normal on Thursday, Elite on Friday, 7:30 AM to 5:00 PM (PH time) · ${WB_TIERS.length} tiers, the boss must not reach the END · the Champion (Elite #1) is announced on Friday at 5:01 PM and unlocks 10 exclusive Champion borders and card backgrounds for 7 days${champ ? ' · Champion: <b>' + esc(champ.id.name) + '</b>' : ''}</div></div>
+      <div class="wbfoot muted small">${esc(wbSchedTxt())} · ${WB_TIERS.length} tiers, the boss must not reach the END · the Champion (Elite #1) is announced on ${esc(wbAnnounceTxt())} and unlocks 10 exclusive Champion borders and card backgrounds for 7 days${champ ? ' · Champion: <b>' + esc(champ.id.name) + '</b>' : ''}</div></div>
     <div class="mtable wbboard"><div class="mthead"><h3><img src="assets/ui/trophy.svg" alt="">World Boss · ${today ? 'Top 5 today' : bk === k ? 'This week' : 'Last event'}</h3>
       <span class="wbtabs"><button class="wbtab${elite ? ' on' : ''}" data-act="wbtab" data-tab="elite">Elite</button><button class="wbtab${elite ? '' : ' on'}" data-act="wbtab" data-tab="normal">Normal</button></span></div>
     <div class="wbrows"><table><thead><tr><th></th><th class="l">Top 5 players</th><th>Result</th><th>Time</th><th>Lives</th><th>Dmg</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="6" class="empty muted small">' + (today ? 'Nobody has fought the boss yet today. Be the first!' : 'No ' + (elite ? 'Elite' : 'Normal') + ' results yet. ' + (elite ? 'Elite is on Friday' : 'Normal is on Thursday') + ' from 7:30 AM (PH time).') + '</td></tr>'}</tbody></table></div>
+    <tbody>${rows || '<tr><td colspan="6" class="empty muted small">' + (today ? 'Nobody has fought the boss yet today. Be the first!' : 'No ' + (elite ? 'Elite' : 'Normal') + ' results yet. ' + (elite ? 'Elite' : 'Normal') + ' is on ' + esc(wbDayTxt(wbSchedWeek(), elite)) + ' (PH time).') + '</td></tr>'}</tbody></table></div>
     <div class="tbsub">${mine ? `You: <b>#${mine.rank}</b> of ${board.length} · best ${wbResult(mine)}` : today ? 'Fight the boss to rank' : 'Only the Champion wears the Champion borders'} · wins first, then fastest, then most lives, then damage</div></div>`;
 }
 $('wbBox').addEventListener('click', (e) => {
@@ -2854,7 +2854,7 @@ function wbTimerHTML() {
     return m ? (m === 'elite' ? 'Elite' : 'Normal') + ' ends in <b>' + wbLeft(wbOpenEnd()) + '</b>' : (n.elite ? 'Elite' : 'Normal') + ' opens in <b>' + wbLeft(n.at) + '</b>';
 }
 /* Every second, on every screen: the banner's clock, and when the fight opens, closes or its champion is announced
-   (5:01 PM): the notifications, the Legend border, the boards and the champion greeting. */
+   (a minute after the last fight): the notifications, the Legend border, the boards and the champion greeting. */
 setInterval(() => {
     const t = $('wbTimer');
     if (t && $('menu').classList.contains('on'))
@@ -2943,7 +2943,7 @@ function openWbNews() {
           <div class="wbn-build">${esc(p.boss.build)}</div>
           <div class="wbn-where">on <b>${esc(p.map.name)}</b></div>
           <div class="wbn-timer" id="wbNewsTimer">${wbNewsTimerHTML()}</div>
-          <div class="wbn-when">${open ? 'Open until 5:00 PM today (PH time)' : 'Normal Thu · Elite Fri · 7:30 AM – 5:00 PM (PH time) · next ' + esc(wbOpensTxt()) + ' your time'}</div>
+          <div class="wbn-when">${open ? 'Open until ' + wbPhClock(wbOpenEnd()) + ' today (PH time)' : esc(wbSchedTxt(wbSchedWeek(), true)) + ' · next ' + esc(wbOpensTxt()) + ' your time'}</div>
         </div>
       </div>
       <div class="wbn-stats">${stat('Tiers', String(WB_TIERS.length))}${stat('HP', wbTierStats(1, false, p.boss).hp.toLocaleString() + '–' + p.boss.hp.toLocaleString())}${stat('Boss rounds', WB_TIERS_TXT())}${stat('Skull skill', esc((WB_SKILLS[p.boss.skill] || '').split(':')[0]))}${stat('Speed', esc(p.boss.speed))}${stat('Defense', esc(p.boss.defTxt.replace(/ \(.*\)/, '')))}${stat('Summons', esc(p.boss.summonTxt))}${stat('Lives', p.boss.lives.toLocaleString())}${stat('Start', money(p.boss.cash))}</div>
@@ -3254,7 +3254,74 @@ function renderMaster(msg) {
     <p class="muted small" style="margin:0 0 8px"><b>Reset password</b>: the player makes a new password at their next log-in. <b>Delete account</b>: removed from every PC (its backups stay, so it can be restored). <b>Restore account</b>: brought back from its backups, with its password.</p>
     ${msg ? `<div class="mmsg">${esc(msg)}</div>` : ''}
     <div class="histwrap mtable"><table class="mastertable"><tbody>${list.map(row).join('') || '<tr><td class="muted">No accounts yet.</td></tr>'}</tbody></table></div>
-    <div class="row" style="justify-content:space-between"><span><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
+    <div class="row" style="justify-content:space-between"><span><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-ws">📅 World Boss schedule</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
+}
+/** 5.3.1: World Boss schedule in master control: the weekday and hours (PH time) of the Normal and Elite fights.
+    A change starts this week if none of this week's fights has started yet, else next week, so no board loses runs. */
+function wsTime(min) { return String(Math.floor(min / 60)).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+/** "Thu 3 Dec": the PH date of a time. */
+function wsDate(t) { const d = new Date(t + WB_PH_MS); return WB_DAYS[d.getUTCDay()].slice(0, 3) + ' ' + d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]; }
+/** One event's two fights, in date order: "Normal Thu 3 Dec, 7:30 AM – 5:00 PM · Elite Fri 4 Dec, ...". */
+function wsWeekTxt(k) {
+    return [false, true].map(elite => ({ elite, at: wbDayStart(k, elite) })).sort((a, b) => a.at - b.at)
+        .map(x => (x.elite ? 'Elite ' : 'Normal ') + wsDate(x.at) + ', ' + wbPhClock(x.at) + ' – ' + wbPhClock(wbDayEnd(k, x.elite))).join(' · ');
+}
+function renderMasterWs(msg, err) {
+    const k = wbWeek(), s = wbSched(k + 1), cfg = adminData().ws;
+    const row = (elite) => {
+        const x = s[elite ? 'e' : 'n'];
+        return `<tr><td class="l"><b>${elite ? 'Elite' : 'Normal'}</b><small class="muted">${elite ? '2.5x HP, 15% faster · its #1 is the Champion' : 'the normal build'}</small></td>
+        <td data-label="Day"><select data-ws="${elite ? 'e' : 'n'}" data-f="d">${WB_DAYS.map((d, i) => `<option value="${i}"${i === x.d ? ' selected' : ''}>${d}</option>`).join('')}</select></td>
+        <td data-label="Opens"><input type="time" data-ws="${elite ? 'e' : 'n'}" data-f="s" value="${wsTime(x.s)}"></td>
+        <td data-label="Closes"><input type="time" data-ws="${elite ? 'e' : 'n'}" data-f="e" value="${wsTime(x.e)}" max="23:59"></td></tr>`;
+    };
+    const status = wbOpenMode() ? '<b class="okc">' + (wbOpenMode() === 'elite' ? 'Elite' : 'Normal') + ' is open now</b>, until ' + wbPhClock(wbOpenEnd())
+        : 'Next: ' + (wbNextStart().elite ? 'Elite' : 'Normal') + ' on ' + wsDate(wbNextStart().at) + ', ' + wbPhClock(wbNextStart().at);
+    openModal('master', `<div class="cardhead"><h2>World Boss schedule</h2><button class="iconbtn x" data-act="master-back"><img src="assets/ui/close.svg" alt="Close"></button></div>
+    <p class="muted small" style="margin:0 0 8px">Pick the day and the hours of each fight, in <b>Philippine time</b> (UTC+8). Each week has one boss and map, fought once as Normal and once as Elite; an event's week runs Saturday to Friday.
+      The Champion is announced one minute after the later fight ends. A change starts <b>this week</b> if none of this week's fights has started yet, otherwise <b>next week</b>, so no board loses runs. Every PC on the shared folder gets it.${cfg ? ' Last saved ' + agoShort(cfg.at) + '.' : ''}</p>
+    ${Share.connected() ? '' : '<div class="warnline">The shared folder isn\'t connected: this schedule is only kept on this PC.</div>'}
+    ${msg ? `<div class="mmsg">${esc(msg)}</div>` : ''}<div class="err" id="wsErr">${err ? esc(err) : ''}</div>
+    <div class="histwrap"><table class="wbtable wbsetup wssetup"><thead><tr><th class="l">Fight</th><th>Day</th><th>Opens</th><th>Closes</th></tr></thead>
+    <tbody>${row(false)}${row(true)}</tbody></table></div>
+    <p class="small" style="margin:8px 0 2px">${status} (PH time)</p>
+    <p class="muted small" style="margin:0 0 2px"><b>This week:</b> ${esc(wsWeekTxt(k))}</p>
+    <p class="muted small" style="margin:0 0 8px"><b>Next week:</b> ${esc(wsWeekTxt(k + 1))}</p>
+    <div class="row" style="justify-content:space-between"><button class="btn danger" data-act="master-wsreset">Back to Thursday / Friday</button>
+      <span><button class="btn" data-act="master-back">Back</button> <button class="btn primary" data-act="master-wssave">Save</button></span></div>`, 'wide');
+}
+/** The schedule form as { n, e }, or an error message. */
+function readMasterWs() {
+    const out = {};
+    for (const m of ['n', 'e']) {
+        const get = (f) => { const el = document.querySelector(`#modal [data-ws="${m}"][data-f="${f}"]`); return el ? String(el.value) : ''; };
+        const mins = (v) => { const t = /^(\d{1,2}):(\d{2})/.exec(v); return t ? +t[1] * 60 + +t[2] : NaN; };
+        const name = m === 'e' ? 'Elite' : 'Normal', d = +get('d'), s = mins(get('s')), e = mins(get('e'));
+        if (!(d >= 0 && d <= 6))
+            return name + ': pick a day';
+        if (!isFinite(s) || !isFinite(e))
+            return name + ': type when it opens and closes';
+        if (e - s < WS_MIN_OPEN)
+            return name + ': it must close at least ' + WS_MIN_OPEN + ' minutes after it opens (on the same day)';
+        out[m] = { d, s, e };
+    }
+    if (wsClash(out.n, out.e))
+        return 'Normal and Elite can\'t be open at the same time';
+    return out;
+}
+/** Saves a schedule: from this week if none of this week's fights has started (on the old or the new schedule), else next week. */
+function saveMasterWs(sched) {
+    const now = wbNow(), k = wbWeek(now), old = adminData().ws, list = (old && old.list) || [];
+    const trial = list.filter(x => x.from < k).concat([{ from: k, n: sched.n, e: sched.e }]);
+    const startedOld = now >= wbFirstStart(k), prev = WB_SCHED;
+    WB_SCHED = trial;
+    const startedNew = now >= wbFirstStart(k);
+    WB_SCHED = prev;
+    const from = startedOld || startedNew ? k + 1 : k;
+    const next = list.filter(x => x.from < from).concat([{ from, n: sched.n, e: sched.e }]);
+    const when = from === k ? 'this week.' : startedOld ? 'next week (a fight of this week has already started).'
+        : 'next week (the new ' + (sched.n.d === sched.e.d ? 'day' : 'days') + ' for this week ' + (sched.n.d === sched.e.d ? 'has' : 'have') + ' already passed).';
+    return Share.saveAdmin({ master: null, resets: {}, ws: { at: Date.now(), list: next } }).then(() => when);
 }
 /** 5.1.1: World Boss setup in master control: each boss's name, HP, defense, start money, lives and summon size.
     Saved with the master control data, so every PC on the shared folder uses it. Runs already going keep their build. */
@@ -3412,6 +3479,26 @@ function masterAction(a, b) {
         renderMasterWb();
     else if (a === 'master-tw')
         renderMasterTw();
+    else if (a === 'master-ws')
+        renderMasterWs();
+    else if (a === 'master-wssave' || a === 'master-wsreset') {
+        if (a === 'master-wsreset' && !b.dataset.armed) {
+            b.dataset.armed = '1';
+            b.textContent = 'Click again: Normal Thursday, Elite Friday, 7:30 AM – 5:00 PM';
+            return;
+        }
+        const sched = a === 'master-wsreset' ? WS_DEFAULT : readMasterWs();
+        if (typeof sched === 'string') {
+            $('wsErr').textContent = sched;
+            return;
+        }
+        b.disabled = true;
+        saveMasterWs(sched).then(when => {
+            renderMasterWs('World Boss schedule saved' + (Share.connected() ? ' for every PC' : ' on this PC') + '. It starts ' + when);
+            if ($('menu').classList.contains('on'))
+                renderBoards();
+        });
+    }
     else if (a === 'master-twsave' || a === 'master-twdef' || a === 'master-twreset') {
         if (a === 'master-twreset' && !b.dataset.armed) {
             b.dataset.armed = '1';

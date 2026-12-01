@@ -115,8 +115,37 @@ function cleanAdmin(o) {
     for (const [k, v] of Object.entries(obj(o.resets)))
         if (/^[a-z0-9]{6,20}$/.test(k) && +v > 0)
             resets[k] = +v;
-    return { master: typeof m.h === 'string' && typeof m.s === 'string' ? { s: m.s, h: m.h, at: +m.at || 0 } : null, resets, wb: cleanWbConfig(o.wb), tw: cleanTwConfig(o.tw) };
+    return { master: typeof m.h === 'string' && typeof m.s === 'string' ? { s: m.s, h: m.h, at: +m.at || 0 } : null, resets, wb: cleanWbConfig(o.wb), tw: cleanTwConfig(o.tw), ws: cleanWsConfig(o.ws) };
 }
+/* ---------- World Boss schedule from master control (5.3.1) ----------
+   { at, list: [{ from, n: { d, s, e }, e: { d, s, e } }] }: from event `from` on, Normal (n) and Elite (e) are fought on
+   weekday d (0 = Sunday ... 6 = Saturday) from minute s to minute e of the day, Philippine time (UTC+8). Older events
+   keep the schedule they were fought on, so their boards never change. Without an entry: Thursday and Friday,
+   7:30 AM to 5:00 PM. Kept with the master control data; the newest save wins. */
+const WS_DEFAULT = { n: { d: 4, s: 450, e: 1020 }, e: { d: 5, s: 450, e: 1020 } };
+const WS_MIN_OPEN = 15; // a fight is open for at least 15 minutes
+function cleanWsDay(x) {
+    if (!x || typeof x !== 'object')
+        return null;
+    const d = Math.round(+x.d), s = Math.round(+x.s), e = Math.round(+x.e);
+    return d >= 0 && d <= 6 && s >= 0 && e <= 1439 && e - s >= WS_MIN_OPEN ? { d, s, e } : null;
+}
+/** True when two fights overlap (same weekday and their hours cross). */
+function wsClash(a, b) { return a.d === b.d && a.s < b.e && b.s < a.e; }
+function cleanWsConfig(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o) || !(+o.at > 0))
+        return null;
+    const by = new Map();
+    for (const x of Array.isArray(o.list) ? o.list : []) {
+        const from = Math.round(+(x && x.from)), n = cleanWsDay(x && x.n), e = cleanWsDay(x && x.e);
+        if (from >= 0 && n && e && !wsClash(n, e))
+            by.set(from, { from, n, e });
+    }
+    return { at: +o.at, list: [...by.values()].sort((a, b) => a.from - b.from).slice(-50) };
+}
+/** The schedule changes in use, oldest first (worldboss.ts wbSched). */
+let WB_SCHED = [];
+function applyWsConfig(cfg = adminData().ws) { WB_SCHED = (cfg && cfg.list) || []; }
 /* ---------- World Boss builds from master control (5.1.1) ----------
    { at, bosses: { wbgale: { name, hp, def, cash, lives, count }, ... } }: only the fields that differ from WB_DEFAULTS.
    Kept with the master control data, so every PC on the shared folder fights the same boss. The newest save wins. */
@@ -216,6 +245,7 @@ function saveAdminData(o) {
     catch (e) { }
     applyWbConfig();
     applyTwConfig();
+    applyWsConfig();
 }
 /** Two copies of the master control data merged: the newer master password, and the latest reset of each profile. */
 function mergeAdmin(a, b) {
@@ -227,7 +257,8 @@ function mergeAdmin(a, b) {
     const master = !a.master ? b.master : !b.master ? a.master : (b.master.at > a.master.at ? b.master : a.master);
     const wb = !a.wb ? b.wb : !b.wb ? a.wb : (b.wb.at > a.wb.at ? b.wb : a.wb);
     const tw = !a.tw ? b.tw : !b.tw ? a.tw : (b.tw.at > a.tw.at ? b.tw : a.tw);
-    return { master, resets, wb, tw };
+    const ws = !a.ws ? b.ws : !b.ws ? a.ws : (b.ws.at > a.ws.at ? b.ws : a.ws);
+    return { master, resets, wb, tw, ws };
 }
 function resetAt(uid) { return +adminData().resets[uid] || 0; }
 /** True when this profile has a password that still counts (set after the last reset from master control). */
@@ -1183,7 +1214,7 @@ function avatarSVG(o, size = 64) {
         : ears + head + face + eyes + nose + top}</g>${bx}${crown}</svg>`;
 }
 /* ---------- World Boss Champion borders (5.2.1) ----------
-   Ten borders only the World Boss Champion can wear, for the 7 days after Friday 5:01 PM. The champion picks one in
+   Ten borders only the World Boss Champion can wear, for the 7 days after the champion is announced. The champion picks one in
    Edit profile (id.cb) and it shows on their avatar everywhere. The top of each is kept low enough for the Global #1
    crown. `u` keeps the gradient ids unique per avatar. Animations: css .bdspin, .bdglow, .bdgem, .bdbolt. */
 const CB_F = (n) => n.toFixed(1), CB_TOP = -Math.PI / 2;
@@ -1357,6 +1388,7 @@ function markBackedUp() { PROFILE.backupAt = PROFILE.games; saveProfile(); }
 /* 5.1.1: the World Boss builds set in master control (this browser's copy; the shared folder copy is merged at sync). */
 applyWbConfig();
 applyTwConfig();
+applyWsConfig();
 /* 5.2.2: 10 Champion card backgrounds. The World Boss Champion picks one in Edit profile (id.cbg); it shows behind
    their player card and their profile card, for as long as they are champion. Each is drawn for any card size
    (W x H) around the avatar at (CX, CY); u keeps the SVG ids apart. */
