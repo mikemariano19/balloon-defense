@@ -46,7 +46,7 @@ Out of scope: any server, accounts on the internet, payments, mobile-native apps
 - Plain HTML, CSS and JavaScript at runtime. Sources are TypeScript in `src/`, compiled with `tsc` to `js/`. The compiled `js/` is committed, so players never build.
 - Entry point: `index.html`. Double-click it to play. No install.
 - Art is hand-editable SVG in `assets/` (`balloons/`, `towers/`, `tiles/`, `scenery/`, `ui/`). Avatars are drawn in code.
-- Published to GitHub Pages by `.github/workflows/pages.yml` on every push to `main`. The workflow runs `npm run build` and `npm test` before publishing.
+- Every push to `main` runs `npm run build` and `npm test` on GitHub (`.github/workflows/test.yml`). Nothing is published online.
 
 ### 2.2 Users
 - **Player:** plays alone, on one or more profiles, on one or more PCs.
@@ -414,7 +414,7 @@ Each boss has 50,000 HP and 3,000 lives by default. Master control can change na
 | NFR-7 | Data safety | Saves never go backwards. Ten recent backups plus daily backups for 14 days. |
 | NFR-8 | Responsiveness | *Not specified.* Layout is designed for a desktop window. |
 | NFR-9 | Browser support | Edge and Chrome (desktop). Other browsers: *not verified*. |
-| NFR-10 | Deployment | Pushed to GitHub Pages by workflow on every push to `main`. |
+| NFR-10 | Deployment | Not published online. Every push to `main` is built and tested by workflow. |
 
 ---
 

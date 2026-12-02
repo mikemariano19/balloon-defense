@@ -75,7 +75,7 @@ npm test          # engine, progression, grid, line-of-sight, ranking, players, 
 npm run balance   # balance bot: node tools/balance.js easy,medium,hard standard meadow,market
 ```
 
-## Publish
+## Checks on push
 
-Push to a GitHub repository's `main` branch and enable Pages (Settings -> Pages -> Source: GitHub Actions).
-`.github/workflows/pages.yml` builds, tests and publishes the playable files.
+Every push to `main` builds and tests the game on GitHub (`.github/workflows/test.yml`).
+Nothing is published online.
