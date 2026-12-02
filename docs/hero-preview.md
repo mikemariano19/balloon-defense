@@ -1,5 +1,7 @@
 # Hero preview: original heroes for Balloon Defense
 
+> Old draft, kept for history. Current numbers: `docs/hero-preview.html` and `src/heroes.ts`.
+
 By Ivy, 2026-11-28. All four heroes are now in the game (branch `agent/ivy`, **Heroes** mode on any map) for review.
 The abilities have automated tests, but the balance is untested. Roles are loosely based on four BTD6 heroes (see
 `hero-review.md`). Names and ability names are new; they were not checked for trademarks.

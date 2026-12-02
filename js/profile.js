@@ -147,9 +147,9 @@ function cleanWsConfig(o) {
 let WB_SCHED = [];
 function applyWsConfig(cfg = adminData().ws) { WB_SCHED = (cfg && cfg.list) || []; }
 /* ---------- World Boss builds from master control (5.1.1) ----------
-   { at, bosses: { wbgale: { name, hp, def, cash, lives, count }, ... } }: only the fields that differ from WB_DEFAULTS.
+   { at, bosses: { wbgale: { name, hp, def, cash, lives, count, spd, swarm, str, gold, aura }, ... } }: only the fields that differ from WB_DEFAULTS.
    Kept with the master control data, so every PC on the shared folder fights the same boss. The newest save wins. */
-const WB_LIMITS = { hp: [1000, 10000000], def: [0.1, 3], cash: [0, 1000000], lives: [1, 100000], count: [1, 10], swarm: [-90, 300], str: [-90, 500], gold: [-90, 500], aura: [0, 90] };
+const WB_LIMITS = { hp: [1000, 10000000], def: [0.1, 3], cash: [0, 1000000], lives: [1, 100000], count: [1, 10], spd: [-75, 200], swarm: [-90, 300], str: [-90, 500], gold: [-90, 500], aura: [0, 90] };
 function cleanWbConfig(o) {
     if (!o || typeof o !== 'object' || Array.isArray(o) || !(+o.at > 0))
         return null;

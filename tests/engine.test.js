@@ -264,17 +264,18 @@ test('skill points: one per tower level, capped perks change stats and prices', 
   assert.strictEqual(E.spentPoints('dart'), 0, 'free reset');
 });
 
-test('tile grid: towers snap to tiles; small towers are 2x2, big ones 3x3', () => {
+test('tile grid: towers snap to tiles; every tower and hero is 3x3', () => {
   const E = fresh();
   E.game.cash = 1e6;
   assert.strictEqual(E.COLS, 40); assert.strictEqual(E.ROWS, 25);
+  for (const id of [...E.SHOP, ...E.HERO_IDS]) assert.strictEqual(E.TD[id].size, 3, id + ' is 3x3');
   const [x, y] = spot(E, 'dart');
   const t = E.placeTower('dart', x + 5, y + 3);
-  assert.strictEqual((t.x - 24) % 24, 0, 'centre of a 2x2 sits on a tile corner');
+  assert.strictEqual((t.x - 36) % 24, 0, 'centre of a 3x3 sits on a tile centre');
   const b = E.placeTower('bomb', ...spot(E, 'bomb', 200));
   assert.strictEqual((b.x - 36) % 24, 0, 'centre of a 3x3 sits on a tile centre');
   assert.match(E.spotProblem('dart', t.x + 20, t.y), /another tower/, 'footprints cannot overlap');
-  assert.strictEqual(E.spotProblem('dart', t.x + 48, t.y) === '' || !/another tower/.test(E.spotProblem('dart', t.x + 48, t.y)), true, 'touching is fine');
+  assert.strictEqual(E.spotProblem('dart', t.x + 72, t.y) === '' || !/another tower/.test(E.spotProblem('dart', t.x + 72, t.y)), true, 'touching is fine');
   const road = E.game.paths[0].segs[1];
   assert.match(E.spotProblem('dart', road.x1, (road.y1 + road.y2) / 2), /road/);
   assert.match(E.spotProblem('dart', 5, 5), /edge/);

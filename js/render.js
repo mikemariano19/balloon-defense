@@ -1537,6 +1537,8 @@ function render(c, ui) {
         drawAura(c, { x: f.x, y: f.y, s: statsFor('signal', [0, 0, 0]) });
     }
     if (sel) {
+        if (TD[sel.type].hero && heroLevel(sel) >= 4)
+            drawAura(c, { x: sel.x, y: sel.y, s: { aura: HERO_AURA } });
         drawRange(c, sel.x, sel.y, sel.s.range || 0);
         drawSightShadows(c, sel.x, sel.y, sel.s.range || 0, sel.blk);
         if (ui.previewRange && ui.previewRange !== sel.s.range)

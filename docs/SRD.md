@@ -182,11 +182,11 @@ The four challenges are Half Cash, Primary Only, No Tier 3 and Reverse. Winning 
 
 | Tower | Price | Footprint | Unlock (player level) | Support? | Ability (cooldown) |
 |---|---|---|---|---|---|
-| Dart | $200 | 2×2 | 1 | No | Rapid Fire, triple attack speed 5 s (40 s) |
-| Tack Spinner | $280 | 2×2 | 1 | No | Nova Burst, 4 damage to balloons within 200 px (35 s) |
+| Dart | $200 | 3×3 | 1 | No | Rapid Fire, triple attack speed 5 s (40 s) |
+| Tack Spinner | $280 | 3×3 | 1 | No | Nova Burst, 4 damage to balloons within 200 px (35 s) |
 | Bomb Cannon | $525 | 3×3 | 1 | No | Blimp Wrecker, 1,200 damage to the toughest balloon (45 s) |
-| Sniper Post | $700 | 2×2 | 1 | No | Airstrike, 30 damage to the 3 toughest (45 s) |
-| Frost Tower | $400 | 2×2 | 2 | No | Absolute Zero, freeze all on screen 3 s (50 s) |
+| Sniper Post | $700 | 3×3 | 1 | No | Airstrike, 30 damage to the 3 toughest (45 s) |
+| Frost Tower | $400 | 3×3 | 2 | No | Absolute Zero, freeze all on screen 3 s (50 s) |
 | Signal Tower | $500 | 3×3 | 3 | Yes | Rally, towers in aura attack twice as fast 6 s (50 s) |
 | Tesla Coil | $750 | 3×3 | 4 | No | Overload, triple speed and +5 chain jumps 6 s (45 s) |
 | Gunboat | $450 | 3×3 | 5 | No | Broadside, 24 cannonballs (30 s). Water only. |
@@ -334,7 +334,7 @@ Each boss has 50,000 HP and 3,000 lives by default. Master control can change na
 
 **FR-57 Champion.** The gold medalist is the World Boss Champion for 7 days from Friday 5:01 PM. They can wear a champion border (10 choices, picked in Edit profile). The champion is announced one minute after the end.
 
-**FR-58 Boss modifiers** (master control, percent): Swarm (balloons per summon), Strength (summoned balloons' HP), Gold gain (pops and paydays), Boss aura (balloons within 160 px of the boss take less damage).
+**FR-58 Boss modifiers** (master control, percent): Speed (the boss's walking speed, -75 to +200), Swarm (balloons per summon), Strength (summoned balloons' HP), Gold gain (pops and paydays), Boss aura (balloons within 160 px of the boss take less damage).
 
 ### 3.10 Progression
 

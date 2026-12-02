@@ -141,10 +141,10 @@ const MINE_PERKS = [
 ];
 /** The Sniper Post already sees the whole map and hits one balloon at a time, so range and pierce did nothing for it (5.1). */
 const SNIPER_PERKS = [
-    { id: 'dmg', name: 'Damage', per: '+5% damage', max: 5 },
+    { id: 'dmg', name: 'Damage', per: '+2% damage', max: 5 },
     { id: 'rate', name: 'Attack speed', per: '+2% attack speed', max: 5 },
     { id: 'cost', name: 'Discount', per: '−2% cost', max: 5 },
-    { id: 'blimp', name: 'Blimp hunter', per: '+10% damage to blimps', max: 3 },
+    { id: 'blimp', name: 'Blimp hunter', per: '+3% damage to blimps', max: 3 },
     { id: 'cd', name: 'Ability recharge', per: '+5% ability recharge', max: 4 }
 ];
 /** The Signal Tower doesn't attack, so attack speed and pierce did nothing for it: its skills boost the aura instead (5.1.2). */
@@ -330,7 +330,7 @@ function roundGroups(r) {
    Stat keys used by upgrades: range rate dmg pierce dtype speed count spread proj camo life bm blast cluster stun
    chains jump bolts freeze permaslow blimpSlow shatter freezeAll income vault vaultCap lives bounce shockSlow aura buff*. */
 const TD = {
-    dart: { name: 'Dart Tower', cost: 200, size: 2, r: 19, color: '#a1887f', unlock: 1, desc: 'Fires a sharp dart at one balloon. Cheap and reliable.',
+    dart: { name: 'Dart Tower', cost: 200, size: 3, r: 27, color: '#a1887f', unlock: 1, desc: 'Fires a sharp dart at one balloon. Cheap and reliable.',
         ability: { name: 'Rapid Fire', desc: 'Triple attack speed for 5 seconds.', cd: 40 },
         base: { range: 125, rate: 0.95, dmg: 1, pierce: 3, dtype: 'sharp', speed: 540, count: 1, spread: 0, proj: 'dart', camo: false, life: 0 },
         paths: [
@@ -350,7 +350,7 @@ const TD = {
                 { n: 'Sharpshooter', c: 3000, d: '8 damage, double damage to blimps', a: s => { s.dmg = 8; s.bm = 2; } },
                 { n: 'Siege Bolt', c: 14000, d: '20 damage, +6 pierce, 3x vs blimps, +40 range', a: s => { s.dmg = 20; s.pierce += 6; s.bm = 3; s.range += 40; } }]
         ] },
-    tack: { name: 'Tack Spinner', cost: 280, size: 2, r: 19, color: '#ec407a', unlock: 1, desc: 'Sprays tacks in every direction when balloons come close.',
+    tack: { name: 'Tack Spinner', cost: 280, size: 3, r: 27, color: '#ec407a', unlock: 1, desc: 'Sprays tacks in every direction when balloons come close.',
         ability: { name: 'Nova Burst', desc: 'Deal 4 damage to every balloon within 200 px.', cd: 35 },
         base: { range: 85, rate: 1.1, dmg: 1, pierce: 2, dtype: 'sharp', speed: 430, count: 8, proj: 'tack', camo: false, life: 0 },
         paths: [
@@ -390,15 +390,15 @@ const TD = {
                 { n: 'Earthquake', c: 5200, d: '+30 blast, +2 damage, stun also slows blimps', a: s => { s.blast += 30; s.dmg += 2; s.stun = 1.2; } },
                 { n: 'Seismic Core', c: 20000, d: '+5 damage, +40 blast, reloads faster', a: s => { s.dmg += 5; s.blast += 40; s.rate *= 0.7; } }]
         ] },
-    sniper: { name: 'Sniper Post', cost: 700, size: 2, r: 19, color: '#6b8e23', unlock: 1, desc: 'Hits any balloon it can see, instantly. Pops lead. Tall scenery blocks it. Expensive: it is the strongest single-target tower.',
+    sniper: { name: 'Sniper Post', cost: 700, size: 3, r: 27, color: '#6b8e23', unlock: 1, desc: 'Hits any balloon it can see, instantly. Pops lead. Tall scenery blocks it. Expensive: it is the strongest single-target tower.',
         ability: { name: 'Airstrike', desc: 'Bomb the 3 toughest balloons: 30 damage in a wide blast.', cd: 45 },
         base: { range: 9999, rate: 1.6, dmg: 2, mode: 'hitscan', camo: false, bm: 1, bounce: 0, income: 0 },
         paths: [
             [{ n: 'Full Metal', c: 550, d: '4 damage per shot', a: s => { s.dmg = 4; } },
-                { n: 'Point Five', c: 1800, d: '7 damage per shot', a: s => { s.dmg = 7; } },
-                { n: 'Elite Marksman', c: 5250, d: '18 damage, double damage to blimps', a: s => { s.dmg = 18; s.bm = 2; } },
-                { n: 'Deadeye', c: 12000, d: '40 damage, 3x vs blimps', a: s => { s.dmg = 40; s.bm = 3; } },
-                { n: 'Cloud Piercer', c: 45000, d: '100 damage, 4x vs blimps', a: s => { s.dmg = 100; s.bm = 4; } }],
+                { n: 'Point Five', c: 1800, d: '6 damage per shot', a: s => { s.dmg = 6; } },
+                { n: 'Elite Marksman', c: 5250, d: '15 damage, double damage to blimps', a: s => { s.dmg = 15; s.bm = 2; } },
+                { n: 'Deadeye', c: 12000, d: '32 damage, 2.5x vs blimps', a: s => { s.dmg = 32; s.bm = 2.5; } },
+                { n: 'Cloud Piercer', c: 45000, d: '80 damage, 3x vs blimps', a: s => { s.dmg = 80; s.bm = 3; } }],
             [{ n: 'Night Scope', c: 450, d: 'Camo detection', a: s => { s.camo = true; } },
                 { n: 'Fast Bolt', c: 750, d: 'Fires 40% faster', a: s => { s.rate *= 0.6; } },
                 { n: 'Semi-Auto', c: 4200, d: 'Fires 3x faster', a: s => { s.rate /= 3; } },
@@ -410,7 +410,7 @@ const TD = {
                 { n: 'Supply Sniper', c: 7200, d: '+2 bounces and earns $150 per round', a: s => { s.bounce += 2; s.income += 150; } },
                 { n: 'Ghost Rounds', c: 28500, d: '10 bounces, +6 damage, camo detection', a: s => { s.bounce = 10; s.dmg += 6; s.camo = true; } }]
         ] },
-    frost: { name: 'Frost Tower', cost: 400, size: 2, r: 19, color: '#4fc3f7', unlock: 2, desc: 'Freezes nearby balloons in place. No effect on white, zebra or blimps.',
+    frost: { name: 'Frost Tower', cost: 400, size: 3, r: 27, color: '#4fc3f7', unlock: 2, desc: 'Freezes nearby balloons in place. No effect on white, zebra or blimps.',
         ability: { name: 'Absolute Zero', desc: 'Freeze every balloon on screen for 3 s and slow blimps for 4 s.', cd: 50 },
         base: { range: 80, rate: 2.2, freeze: 1.1, dmg: 0, mode: 'pulse', camo: false, permaslow: 0, blimpSlow: 0, shatter: 0, freezeAll: 0, freezeBlimp: 0 },
         paths: [
@@ -520,6 +520,12 @@ const PATH_COL = ['#4fc3f7', '#ffb74d', '#ba68c8'];
 /** Release notes, newest first (the News panel on the home page). */
 const NEWS = [
     { v: '5.3.1', date: '2026-12-01', items: [
+            'Heroes are much stronger. Damage grows with their level, towers within 150 px attack faster from level 4, abilities hit far harder (blimps and bosses most), and every X ability makes bosses take 25% more damage for 10 s. After level 10 they earn mastery: up to +100% damage.',
+            'World Boss (Normal and Elite): fixed heroes not getting XP. They now level up every round, like on other maps.',
+            'Dart Tower, Tack Spinner, Sniper Post and Frost Tower now take 3×3 tiles (were 2×2), like every other tower. Heroes take 3×3 too.',
+            'Sniper Post: weaker. Point Five 6 damage (was 7), Elite Marksman 15 (18), Deadeye 32 and 2.5x to blimps (40, 3x), Cloud Piercer 80 and 3x (100, 4x). Its skills give less: Damage +2% per point (was +5%), Blimp hunter +3% (was +10%).',
+            'Heroes: after selling your hero you can place any hero again. The new one starts at level 1.',
+            'Master control: World Boss setup has a Speed % for each boss, to make it walk slower or faster. The banner shows it.',
             'Master control: World Boss schedule. Pick the day and the hours (PH time) of the Normal and the Elite fight, for every PC on the shared folder. By default Normal is on Thursday and Elite on Friday, 7:30 AM to 5:00 PM.',
             'World Boss: a tier no longer waits for the one before it. It comes on its round (40, 60, 80, 100, 120) even if the last tier is still out, so two (or more) bosses can be on the map at once. Each one summons and gets angry on its own; the boss bar shows the one closest to the END.'
         ] },
@@ -615,11 +621,11 @@ const WB_BOSSES = [
     { id: 'wbbastion', name: 'Bastion', build: 'Slow, high defense', speed: 'Slow', def: 0.6, defTxt: 'High (takes 40% less damage)', count: 3, every: 1, summonTxt: '3 balloons each summon', cash: 10000, skill: 'shield' },
     { id: 'wbbrood', name: 'Broodmother', build: 'Slow, medium defense, large summons', speed: 'Slow', def: 0.8, defTxt: 'Medium (takes 20% less damage)', count: 4, every: 1, summonTxt: '4 balloons each summon', cash: 10000, skill: 'brood' },
     { id: 'wbswarm', name: 'Swarm King', build: 'Fast, normal defense, fast summoning', speed: 'Fast', def: 1, defTxt: 'Normal', count: 3, every: 0.6, summonTxt: '3 balloons, 40% more often', cash: 10000, skill: 'swarm' }
-].map(b => Object.assign(b, { hp: WB_HP, lives: WB_LIVES, swarm: 0, str: 0, gold: 0, aura: 0 }));
-/** 5.2.1: boss modifiers, in percent (master control): swarm = balloons per summon, str = summoned balloons' health,
+].map(b => Object.assign(b, { hp: WB_HP, lives: WB_LIVES, spd: 0, swarm: 0, str: 0, gold: 0, aura: 0 }));
+/** 5.2.1: boss modifiers, in percent (master control): spd = walking speed, swarm = balloons per summon, str = summoned balloons' health,
     gold = cash from pops and paydays, aura = balloons near the boss (within WB_AURA_R) take this much less damage. */
 const WB_MODS = [
-    { k: 'swarm', name: 'Swarm', harder: 1 }, { k: 'str', name: 'Strength', harder: 1 }, { k: 'gold', name: 'Gold gain', harder: -1 }, { k: 'aura', name: 'Boss aura DEF', harder: 1 }
+    { k: 'spd', name: 'Speed', harder: 1 }, { k: 'swarm', name: 'Swarm', harder: 1 }, { k: 'str', name: 'Strength', harder: 1 }, { k: 'gold', name: 'Gold gain', harder: -1 }, { k: 'aura', name: 'Boss aura DEF', harder: 1 }
 ];
 const WB_AURA_R = 160;
 /** The boss's modifiers that aren't 0: [{ k, name, v, harder }]. */
@@ -667,8 +673,8 @@ const WB_SKILLS = {
     swarm: 'Swarm: drops a batch of tougher balloons'
 };
 /** Seconds the boss needs to walk the whole road at tier 1 (Normal): the same on every map, whatever its length.
-    It is busy summoning, so it is very slow: 10 minutes for a fast boss, 12 for a slow one (not counting its stops). */
-function wbWalkTime(b) { return b.speed === 'Fast' ? 600 : 720; }
+    It is busy summoning, so it is very slow: 10 minutes for a fast boss, 12 for a slow one (not counting its stops). The boss's Speed modifier makes it shorter or longer. */
+function wbWalkTime(b) { return (b.speed === 'Fast' ? 600 : 720) / (1 + (+b.spd || 0) / 100); }
 /** Seconds the boss stands still each time it summons. */
 const WB_CAST_TIME = 1.5;
 /** Seconds between summons: 15 s, then 10 s after 10 minutes, then 5 s after 20 minutes (times the boss's multiplier). */

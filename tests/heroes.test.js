@@ -45,7 +45,7 @@ test('four heroes, kept out of the tower shop and tower setup', () => {
   assert.ok(!E.MODES.hero, 'heroes are not a mode');
 });
 
-test('heroes join every mode but Primary Only, one per game, at the preview prices', () => {
+test('heroes join every mode but Primary Only, one at a time, at the preview prices', () => {
   for (const m of ['standard', 'halfcash', 'notier3', 'reverse']) assert.strictEqual(fresh(m).shopProblem('fern'), '', m);
   assert.match(fresh('primary').shopProblem('fern'), /No heroes in Primary Only mode/);
   const E = fresh();
@@ -60,8 +60,10 @@ test('heroes join every mode but Primary Only, one per game, at the preview pric
   const ember = place(E, 'ember');
   E.startRound();
   E.sellTower(ember);
-  assert.match(E.shopProblem('fern'), /Your hero this game is Ember Vale/);
-  assert.strictEqual(E.shopProblem('ember'), '');
+  for (const id of E.HERO_IDS) assert.strictEqual(E.shopProblem(id), '', 'sold after fighting: any hero again');
+  const again = place(E, 'fern');
+  assert.strictEqual(E.heroLevel(again), 1, 'a new hero starts at level 1');
+  assert.match(E.shopProblem('ember'), /already on the field/);
 });
 
 test('a hero levels up at the end of rounds: level 3 after round 5, level 10 after round 32', () => {
@@ -73,7 +75,7 @@ test('a hero levels up at the end of rounds: level 3 after round 5, level 10 aft
   assert.strictEqual(levels[4], 3);
   assert.strictEqual(levels[30], 9);
   assert.strictEqual(levels[31], 10);
-  assert.ok(t.s.camo && t.s.count === 2 && t.s.burst === 30 && t.s.bm === 3);
+  assert.ok(t.s.camo && t.s.count === 2 && t.s.burst === 40 && t.s.bm === 3 && t.s.dmg === 6);
 });
 
 test('a real round gives hero XP and no tower XP for the hero', () => {
@@ -98,7 +100,7 @@ test('abilities need the level, a running round and a recharge', () => {
   assert.match(E.heroAbilityProblem(1), /level 10/);
   inRound(E);
   assert.strictEqual(E.useHeroAbility(0), true);
-  assert.strictEqual(E.heroCdLeft(0), 60);
+  assert.strictEqual(E.heroCdLeft(0), 45);
   assert.match(E.heroAbilityProblem(0), /Recharging/);
   E.sellTower(t);
   const again = place(E, 'fern');
@@ -126,7 +128,7 @@ test('Fern: Split Shot picks 3 balloons, Arrow Rain needs a spot and spares lead
   c.frozen = lead.frozen = 100; // stays under the arrows
   assert.strictEqual(E.useHeroAbility(1, c.x, c.y), true);
   run(E, 1.6);
-  assert.strictEqual(c.hp, 100 - 12, '3 waves of 4');
+  assert.strictEqual(c.hp, 100 - 60, '3 waves of 20');
   assert.ok(!lead.dead && lead.type === 'lead');
   assert.strictEqual(E.game.heroFx.length, 0);
 });
@@ -139,7 +141,7 @@ test('Fern: every 3rd shot bursts, and not on lead', () => {
   spawn(E, 'ceramic', roadAt(E, t));
   const bursts = [];
   for (let i = 0; i < 3; i++) { E.game.projs = []; t.cd = 0; E.updateTower(t, STEP); bursts.push(E.game.projs[0].burst); }
-  assert.deepStrictEqual(bursts, [0, 0, 30]);
+  assert.deepStrictEqual(bursts, [0, 0, 40]);
   E.game.balloons = [];
   const b = spawn(E, 'green', 200), lead = spawn(E, 'lead', 200);
   E.heroBurst({ x: b.x, y: b.y, burst: 30, dmg: 1, hit: new Set(), camo: true, src: t, bm: 1 });
@@ -154,11 +156,12 @@ test('Ember: Kindle turns nearby darts into fire with +1 pierce; Wildfire reache
   setLevel(E, t, 4);
   assert.deepStrictEqual([dart.s.dtype, dart.s.pierce, far.s.dtype, far.s.pierce], ['fire', 4, 'sharp', 3]);
   setLevel(E, t, 10);
-  assert.deepStrictEqual([t.s.pierce, t.s.range], [4, 120]);
+  assert.deepStrictEqual([t.s.pierce, t.s.range], [4, 130]);
   inRound(E);
   const camo = spawn(E, 'ceramic', 2000, { camo: true }), lead = spawn(E, 'lead', 100);
+  camo.hp = camo.maxHp = 100;
   assert.strictEqual(E.useHeroAbility(1), true);
-  assert.strictEqual(camo.hp, 10 - 3);
+  assert.strictEqual(camo.hp, 100 - 15);
   assert.ok(lead.dead, 'fire pops lead');
   assert.deepStrictEqual([far.s.dtype, far.s.pierce, dart.s.pierce], ['fire', 4, 4], 'all towers, no double bonus');
   E.game.balloons = [];
@@ -179,7 +182,7 @@ test('Ember: Spark Bottle burns the road, camo included', () => {
   b.frozen = 100; // stays in the fire
   assert.strictEqual(E.useHeroAbility(0), true);
   run(E, 10.2);
-  assert.ok(b.hp <= 81 && b.hp >= 80, 'about 20 damage over 10 s, got ' + (100 - b.hp));
+  assert.ok(b.hp <= 62 && b.hp >= 60, 'about 40 damage over 10 s, got ' + (100 - b.hp));
   assert.strictEqual(E.game.heroFx.length, 0);
 });
 
@@ -221,16 +224,16 @@ test('Flint: no shell without a target, and Reload Order helps bomb towers', () 
   const bomb = place(E, 'bomb', [600, 300]);
   const slow = bomb.s.rate;
   setLevel(E, t, 10);
-  assert.ok(Math.abs(bomb.s.rate - slow / 1.08) < 1e-9, 'Crew Drill');
+  assert.ok(Math.abs(bomb.s.rate - slow / 1.2) < 1e-9, 'Crew Drill');
   inRound(E);
   assert.strictEqual(E.useHeroAbility(0), false);
   assert.strictEqual(E.heroCdLeft(0), 0);
   E.game.abCd.bomb = 30;
   assert.strictEqual(E.useHeroAbility(1), true);
   assert.strictEqual(E.game.abCd.bomb, 15);
-  assert.ok(Math.abs(bomb.s.rate - slow / 1.08 / 1.25) < 1e-9);
+  assert.ok(Math.abs(bomb.s.rate - slow / 1.2 / 1.5) < 1e-9);
   run(E, 8.1);
-  assert.ok(Math.abs(bomb.s.rate - slow / 1.08) < 1e-9);
+  assert.ok(Math.abs(bomb.s.rate - slow / 1.2) < 1e-9);
 });
 
 test('Flint: with camo from a Signal Tower, the Dazer Shell reaches camo balloons', () => {
@@ -254,8 +257,8 @@ test('Willow: sparks jump, roots and grove slow, Tesla gets help', () => {
   const tesla = place(E, 'tesla', [t.x + 60, t.y]);
   const base = { rate: tesla.s.rate, chains: tesla.s.chains };
   setLevel(E, t, 10);
-  assert.strictEqual(t.s.chains, 5);
-  assert.ok(Math.abs(tesla.s.rate - base.rate / 1.1) < 1e-9 && tesla.s.chains === base.chains + 2);
+  assert.strictEqual(t.s.chains, 8);
+  assert.ok(Math.abs(tesla.s.rate - base.rate / 1.2 / 1.2) < 1e-9 && tesla.s.chains === base.chains + 2);
   inRound(E);
   t.cd = tesla.cd = 1e9;
   assert.strictEqual(E.useHeroAbility(0), false, 'nothing to tangle');
@@ -290,7 +293,7 @@ test('a game with a hero saves as v5 and resumes with the hero, its level and co
   const F = loadEngine({ storageObj: storage });
   F.createGame({ mapIdx: 0, diffKey: 'medium', mode: 'standard' }, F.savedRun());
   const h = F.heroTower();
-  assert.deepStrictEqual([h.type, F.heroLevel(h), h.s.chains, F.heroCdLeft(1), F.game.heroId, F.game.heroBuff.grove], ['willow', 10, 5, 40, 'willow', 5]);
+  assert.deepStrictEqual([h.type, F.heroLevel(h), h.s.chains, F.heroCdLeft(1), F.game.heroId, F.game.heroBuff.grove], ['willow', 10, 8, 40, 'willow', 5]);
 });
 
 test('saves without a hero stay v4; a win with a hero counts like any other win', () => {
@@ -335,6 +338,88 @@ test('each hero can fight real rounds without errors', () => {
   }
 });
 
+test('hero auras: towers within 150 px attack faster from level 4, Fern level 9 also shows camo', () => {
+  for (const id of ['fern', 'ember', 'flint', 'willow']) {
+    const E = fresh();
+    const t = place(E, id), near = place(E, 'dart', [t.x + 70, t.y]), far = place(E, 'dart', [900, 560]);
+    const r = near.s.rate, faster = n => assert.ok(Math.abs(near.s.rate - r / n) < 1e-9, id + ' ' + near.s.rate);
+    setLevel(E, t, 3); faster(1);
+    setLevel(E, t, 4); faster(1.1);
+    setLevel(E, t, 9); faster(id === 'flint' ? 1.1 : 1.2);
+    assert.strictEqual(near.s.camo, id === 'fern');
+    assert.strictEqual(far.s.rate, r, 'out of the aura');
+  }
+});
+
+test('mastery: past level 10, +5% damage every 300 XP, up to +100%', () => {
+  const E = fresh();
+  const t = place(E, 'flint');
+  setLevel(E, t, 10);
+  assert.deepStrictEqual([E.heroRank(t), t.s.dmg], [0, 10]);
+  t.heroXp += 299; E.recalcAll();
+  assert.strictEqual(t.s.dmg, 10);
+  E.game.round = 33; E.heroEndRound();
+  assert.deepStrictEqual([E.heroRank(t), t.s.dmg], [1, 10.5], 'a new rank counts at once');
+  t.heroXp = 1e6; E.recalcAll();
+  assert.deepStrictEqual([E.heroRank(t), t.s.dmg, E.heroPow(t, 10)], [20, 20, 20]);
+});
+
+test('every X ability exposes bosses for 10 s: +25% damage from any source', () => {
+  for (const id of ['fern', 'ember', 'flint', 'willow']) {
+    const E = loadEngine();
+    E.DEV.unlockAll = true;
+    E.createGame({ mode: 'worldboss', wbBoss: 'wbgale', wbMap: 'wb-jungle' });
+    E.game.cash = 100000;
+    const t = place(E, id);
+    setLevel(E, t, 10);
+    inRound(E);
+    t.cd = 1e9;
+    const hit = () => { const b = spawn(E, 'wbgale', 400); b.hp = b.maxHp = 1e6; b.skulls = 0; E.damageBalloon(b, 100, 'normal', null); const d = 1e6 - b.hp; E.game.balloons = []; return d; };
+    assert.strictEqual(hit(), 100);
+    assert.strictEqual(E.useHeroAbility(1, 900, 560), true);
+    assert.strictEqual(hit(), 125, id);
+    E.game.heroFx = [];
+    for (let i = 0; i < 605; i++) E.heroTick(STEP);
+    assert.strictEqual(hit(), 100, 'it wears off');
+  }
+});
+
+test('Fern: Split Shot fires all 3 volleys at a lone boss', () => {
+  const E = fresh();
+  const t = place(E, 'fern');
+  setLevel(E, t, 10);
+  inRound(E);
+  spawn(E, 'ceramic', roadAt(E, t));
+  assert.strictEqual(E.useHeroAbility(0), true);
+  E.updateTower(t, STEP);
+  assert.strictEqual(E.game.projs.length, 6);
+});
+
+test('World Boss: the hero levels up as rounds go by, Normal and Elite, and gets no tower XP', () => {
+  for (const wbElite of [false, true]) {
+    const E = loadEngine();
+    E.DEV.unlockAll = true;
+    E.createGame({ mode: 'worldboss', wbBoss: 'wbgale', wbMap: 'wb-jungle', wbElite });
+    E.game.cash = 1e6;
+    const t = place(E, 'willow');
+    place(E, 'dart');
+    E.game.ua = false; // tower XP counts
+    E.startRound();
+    let want = 0;
+    while (E.game.round < 6) { // the game's own clock ends the rounds
+      const r = E.game.round;
+      E.game.spawnQ = []; E.game.balloons = [];
+      for (let i = 0; i < 400 && E.game.round === r; i++) E.update(STEP);
+      assert.strictEqual(E.game.round, r + 1, 'the next round came');
+      want += E.heroRoundXp(r);
+      assert.strictEqual(t.heroXp, want, 'XP for round ' + r);
+    }
+    assert.strictEqual(E.heroLevel(t), 3, 'level 3 after round 5, as on other maps');
+    assert.strictEqual(E.game.heroId, 'willow', 'the hero that fought');
+    assert.ok(E.game.txpGame.dart > 0 && !('willow' in E.game.txpGame), 'tower XP is for towers only');
+  }
+});
+
 test('World Boss: heroes join, level up, and never slow or stun the boss', () => {
   const E = loadEngine();
   E.DEV.unlockAll = true;
@@ -343,8 +428,8 @@ test('World Boss: heroes join, level up, and never slow or stun the boss', () =>
   assert.strictEqual(E.shopProblem('willow'), '');
   const t = place(E, 'willow');
   assert.match(E.shopProblem('fern'), /already on the field/);
-  Object.assign(E.game, { round: 1, inRound: true }); // ended by hand: the real clock may be outside the event hours
-  E.endRound();
+  E.startRound();
+  E.wbNextRound();
   assert.ok(t.heroXp > 0, 'the hero earns XP from World Boss rounds');
   assert.strictEqual(E.game.heroId, 'willow');
   setLevel(E, t, 10);

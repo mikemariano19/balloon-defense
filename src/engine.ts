@@ -434,7 +434,7 @@ function createGame(cfg, snap?) {
         pops: 0, roundPops: 0, hpMult: 1, popMult: 1, time: 0, clock: 0, autoT: -1, startedAt: Date.now(), leaked: 0, deco: makeDeco(map, paths), saveT: 0,
         allowed: MODES[mode].towers || SHOP, perks, ua: !!DEV.unlockAll, cleared: [], submitted: false, shake: 0,
         abCd: {}, abMax: {}, // ability cooldowns are shared by every tower of a type (no spamming one ability)
-        heroId: null, heroFx: [], heroBuff: { kindle: 0, reload: 0, grove: 0 }, // the hero (heroes.ts)
+        heroId: null, heroFx: [], heroBuff: { kindle: 0, reload: 0, grove: 0, expose: 0 }, // the hero (heroes.ts)
         wb: wbBoss ? { boss: Object.assign({}, wbBoss), k: cfg.wbWeek === undefined ? -1 : cfg.wbWeek, elite: !!cfg.wbElite, t: 0, summonT: 0, payT: 0, damage: 0,
             tier: 0, tiers: 0, clearT: 0, angry: false, escaped: false, killed: false, ref: null, done: false } : null };
     if (snap) {
@@ -641,6 +641,8 @@ function damageBalloon(b, dmg, dtype, src, bm?) {
     }
     if (d.blimp && bm)
         dmg *= bm;
+    if (d.boss && game.heroBuff && game.heroBuff.expose > 0)
+        dmg *= HERO_EXPOSE; // a hero's X ability
     b.regT = 0;
     if (d.wb) {
         // World Boss: its shield (a skull skill) blocks all damage for a moment
@@ -903,7 +905,7 @@ function wbSummon(b, type = wbMob(game.wb.t), count = game.wb.boss.count) {
     g.hpMult = hm;
     addFx({ k: 'ring', x: b.x, y: b.y, r: BT[b.type].r * 1.1, col: '#ce93d8', life: .5, fill: true });
 }
-/** The end of every round: the round bonus, tower income, Gold Mine lives, player XP and tower XP. */
+/** The end of every round: the round bonus, tower income, Gold Mine lives, hero XP, player XP and tower XP. */
 function wbPayday() {
     const g = game, bonus = Math.round(roundBonus(g.round) * wbGold());
     let income = bonus, lives = 0;
@@ -920,6 +922,7 @@ function wbPayday() {
     }
     g.lives += lives;
     toast('Round ' + g.round + ' complete · +$' + income + (lives ? ' · +' + lives + ' lives' : ''), 'good');
+    heroEndRound();
     wbFlushXP();
 }
 /** Pops become player XP and stats; tower time on the field becomes tower XP. */
@@ -932,6 +935,8 @@ function wbFlushXP() {
         return;
     const add = {};
     for (const t of g.towers) {
+        if (TD[t.type].hero)
+            continue; // heroes level up inside the game only
         const n = Math.floor((t.pops - t.xpPops) / TXP.perPops);
         t.xpPops += n * TXP.perPops;
         add[t.type] = (add[t.type] || 0) + TXP.perRound + n;
@@ -1041,7 +1046,7 @@ function startRound() {
         t.fresh = 0; // free undo ends when the round starts
     const hero = heroTower();
     if (hero)
-        g.heroId = hero.type; // this hero has fought: no swapping to another one
+        g.heroId = hero.type; // the last hero that fought
     const groups = roundGroups(g.round), prev = g.round > 1 ? roundGroups(g.round - 1) : [];
     if (groups.some(x => x.type === 'boss')) {
         toast('Boss round! The Colossus is coming.', 'warn');
@@ -1194,9 +1199,9 @@ function statsFor(type, lv, perks?) {
         if (perks.vault && s.vaultCap)
             s.vaultCap = Math.round(s.vaultCap * (1 + 0.10 * perks.vault));
         if (perks.dmg && s.dmg)
-            s.dmg = s.dmg * (1 + 0.05 * perks.dmg); // Sniper Post skills (5.1)
+            s.dmg = s.dmg * (1 + 0.02 * perks.dmg); // Sniper Post skills (5.1)
         if (perks.blimp && s.dmg)
-            s.bm = (s.bm || 1) * (1 + 0.10 * perks.blimp);
+            s.bm = (s.bm || 1) * (1 + 0.03 * perks.blimp);
         if (perks.boost && s.mode === 'aura')
             s.buffRate += 0.02 * perks.boost; // Signal Tower skills (5.1.2)
         if (perks.rally)
@@ -1224,7 +1229,7 @@ function statsFor(type, lv, perks?) {
 function recalcAll() {
     const g = game;
     for (const t of g.towers)
-        t.base = TD[t.type].hero ? heroStats(t.type, heroLevel(t)) : statsFor(t.type, t.lv);
+        t.base = TD[t.type].hero ? heroStats(t.type, heroLevel(t), heroRank(t)) : statsFor(t.type, t.lv);
     const sigs = g.towers.filter(t => t.type === 'signal');
     for (const t of g.towers) {
         const s = { ...t.base };

@@ -39,8 +39,8 @@ test('Sniper Post has Damage and Blimp hunter skills instead of Range and Pierce
   assert.deepStrictEqual(Array.from(E.perkList('sniper'), k => k.id), ['dmg', 'rate', 'cost', 'blimp', 'cd']);
   assert.ok(E.perkList('dart').some(k => k.id === 'range'), 'other towers keep Range');
   const s = E.statsFor('sniper', [0, 0, 0], { dmg: 5, blimp: 3 });
-  assert.strictEqual(s.dmg, 2 * 1.25);
-  assert.ok(Math.abs(s.bm - 1.3) < 1e-9);
+  assert.strictEqual(s.dmg, 2 * 1.1);
+  assert.ok(Math.abs(s.bm - 1.09) < 1e-9);
   assert.strictEqual(s.range, 9999, 'range unchanged (it already sees the whole map)');
   // points spent on Range and Pierce in 5.0 no longer count, so they are free to spend again
   E.tprog('sniper').perks = { range: 5, pierce: 3 };

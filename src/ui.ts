@@ -588,14 +588,14 @@ function buildShop() {
     buildHeroShop();
     showInfo(null);
 }
-/** The heroes above the towers. Once one is picked for this game, only that one is listed. */
+/** The heroes above the towers. While one is on the field, only that one is listed; sell it to pick another. */
 function buildHeroShop() {
     const el = $('heroShop'), on = heroesAllowed();
     el.innerHTML = '';
     el.classList.toggle('on', on);
     if (!on)
         return;
-    const placed = heroTower(), mine = placed ? placed.type : game.heroId;
+    const placed = heroTower(), mine = placed ? placed.type : null;
     (mine ? [mine] : HERO_IDS).forEach(type => {
         const b = document.createElement('button'), why = shopProblem(type), cost = price(TD[type].cost, type);
         b.className = 'shopbtn hero' + (why ? ' locked' : '') + (mine ? ' one' : '');
@@ -637,7 +637,7 @@ function heroAbilityKey(i) {
 }
 /** The small hint under the tower buttons. It stays one size, so hovering never moves the column. */
 function showInfo(type) {
-    $('info').innerHTML = type ? `<div class="empty">Placing <b>${TD[type].name}</b>: click the map. ${TD[type].hero ? 'One hero per game.' : 'Hold <kbd>Shift</kbd> to build several.'} Right-click cancels.</div>`
+    $('info').innerHTML = type ? `<div class="empty">Placing <b>${TD[type].name}</b>: click the map. ${TD[type].hero ? 'One hero at a time.' : 'Hold <kbd>Shift</kbd> to build several.'} Right-click cancels.</div>`
         : '<div class="empty">Pick a tower, then click the map. Hold <kbd>Shift</kbd> to build several. Right-click cancels.</div>';
 }
 /** The tower description card, shown beside the tower column (over the map) while a tower button is hovered. */
@@ -757,12 +757,12 @@ function renderPanel() {
 /** The panel of a placed hero: portrait, level and XP, targeting, abilities, every skill, and Sell. */
 function renderHeroPanel(el, t) {
     const hd = HEROES[t.type], lv = heroLevel(t), max = lv >= HERO_MAX_LEVEL, xp = t.heroXp || 0;
-    const from = HERO_XP[lv], to = max ? from : HERO_XP[lv + 1], pct = max ? 100 : Math.round(100 * (xp - from) / (to - from));
+    const from = HERO_XP[lv], to = max ? from : HERO_XP[lv + 1], pct = max ? (heroRank(t) >= HERO_MAX_RANK ? 100 : Math.round(100 * ((xp - from) % HERO_RANK_XP) / HERO_RANK_XP)) : Math.round(100 * (xp - from) / (to - from));
     let h = `<div class="tp"><div class="tptop"><b>${hd.name}</b><span class="star" title="Pops">★ <b id="tpPops">${t.pops.toLocaleString()}</b></span>
       <button class="tup" data-act="tree" title="Hero details: every level, ability and skill" style="margin-left:auto">${CHEVRON('u')}</button><button class="i${UI.showInfo ? ' on' : ''}" data-act="info" title="Stats">i</button><button class="x" data-act="deselect" title="Close (Esc)">×</button></div>
     <div class="tpport"><img class="heroport" src="assets/heroes/${t.type}-portrait.svg" alt=""><div class="tpside">
       <div class="lvtag">Hero level ${lv}${max ? ' (max)' : ''}</div><div class="hxp"><i style="width:${pct}%"></i></div>
-      <div class="muted small">${max ? hd.role : (xp - from) + ' / ' + (to - from) + ' XP · +' + heroRoundXp(game.inRound ? game.round : game.round + 1) + ' after this round'}</div>
+      <div class="muted small">${max ? 'Mastery ' + heroRank(t) + ' / ' + HERO_MAX_RANK + ' · +' + Math.round(heroRank(t) * HERO_RANK_DMG * 100) + '% damage' : (xp - from) + ' / ' + (to - from) + ' XP · +' + heroRoundXp(game.inRound ? game.round : game.round + 1) + ' after this round'}</div>
       ${t.buffed ? '<span class="buffed">Boosted by a Signal Tower</span>' : ''}
       <div class="seglabel">Target <kbd>G</kbd></div><div class="seg tg">${[['first', 'First'], ['last', 'Last'], ['close', 'Close'], ['strong', 'Strong']]
         .map(([k, n]) => `<button data-tg="${k}" class="${t.target === k ? 'on' : ''}">${n}</button>`).join('')}</div></div></div>`;
@@ -1449,7 +1449,7 @@ function openHelp(tab?) {
     openModal('help', `<div class="cardhead"><h2>Info</h2><button class="iconbtn x" data-act="close"><img src="assets/ui/close.svg" alt="Close"></button></div>${tabs}
     <div class="help">
     <ul>
-      <li>Pick a tower in the column on the right, then click the grass. Towers snap to the grid: small towers take 2×2 tiles, big ones 3×3. Hold <kbd>Shift</kbd> to build several.</li>
+      <li>Pick a tower in the column on the right, then click the grass. Towers snap to the grid: every tower and hero takes 3×3 tiles. Hold <kbd>Shift</kbd> to build several.</li>
       <li>Press the green <b>PLAY</b> button (or <kbd>Space</kbd>) to send the next round. During a round, tap it for 1x/3x speed or hold it for 2x.</li>
       <li>Anything bought since the last round started sells for a <b>full refund</b>.</li>
       <li>Each tower has <b>3 upgrade paths of 5 tiers</b>. One path can go to tier 5, a second to tier 2, and the third closes. Tier 3 gives an <b>ability</b> (stronger at tier 4). Each tower type has <b>one ability holder</b>: the first of that type to reach tier 3. Others still get the upgrades but not the ability; if the holder is sold, the next one takes over. Only one of each tier-5 per game.</li>
@@ -2037,7 +2037,7 @@ function renderHeroTree() {
       <div class="tname"><h2>${h.name}</h2><span>${esc(h.role)}</span></div>
       <button class="arrow" id="tNext" title="Next hero (→)" aria-label="Next hero">${CHEVRON('r')}</button>
       <div class="txpbox"><div class="txpnum"><img src="assets/ui/coin.svg" alt=""><b>${money(inGameNow ? price(h.cost, id) : h.cost)}</b>${inGameNow ? 'this game' : 'on Medium'}</div>
-        <small>One hero per game · levels 1–${HERO_MAX_LEVEL} as you clear rounds</small></div>
+        <small>One hero at a time · levels 1–${HERO_MAX_LEVEL} as you clear rounds</small></div>
 </div>
     ${treeKindHTML()}
     <div class="ttabs">${tabs}</div>
@@ -2050,8 +2050,8 @@ function renderHeroTree() {
         <div class="htrack">${track}</div>
         <h4 class="hsec">Abilities</h4><div class="habils">${abil}</div>
         <h4 class="hsec">Skills <small>always on once reached</small></h4><ul class="hskills big">${skills}</ul>
-        <div class="treenote">A hero earns 10 + 2 × round XP at the end of each round on the field. Selling it loses its levels.
-          Before it fights a round you can swap it for another hero; after that, only that hero for the rest of the game. Heroes need no XP or skill points here.</div></div>
+        <div class="treenote">A hero earns 10 + 2 × round XP at the end of each round on the field. After level 10 it earns mastery: +5% damage (abilities too) every 300 XP, up to +100%. Selling it loses its levels.
+          One hero on the field at a time: sell it and you can place any hero, which starts again at level 1. Heroes need no XP or skill points here.</div></div>
     </div>`;
     $('tBack').onclick = closeTree;
     $('tPrev').onclick = () => heroStep(-1);
@@ -2924,7 +2924,7 @@ function openWbNews() {
           <div class="wbn-when">${open ? 'Open until ' + wbPhClock(wbOpenEnd()) + ' today (PH time)' : esc(wbSchedTxt(wbSchedWeek(), true)) + ' · next ' + esc(wbOpensTxt()) + ' your time'}</div>
         </div>
       </div>
-      <div class="wbn-stats">${stat('Tiers', String(WB_TIERS.length))}${stat('HP', wbTierStats(1, false, p.boss).hp.toLocaleString() + '–' + p.boss.hp.toLocaleString())}${stat('Boss rounds', WB_TIERS_TXT())}${stat('Skull skill', esc((WB_SKILLS[p.boss.skill] || '').split(':')[0]))}${stat('Speed', esc(p.boss.speed))}${stat('Defense', esc(p.boss.defTxt.replace(/ \(.*\)/, '')))}${stat('Summons', esc(p.boss.summonTxt))}${stat('Lives', p.boss.lives.toLocaleString())}${stat('Start', money(p.boss.cash))}</div>
+      <div class="wbn-stats">${stat('Tiers', String(WB_TIERS.length))}${stat('HP', wbTierStats(1, false, p.boss).hp.toLocaleString() + '–' + p.boss.hp.toLocaleString())}${stat('Boss rounds', WB_TIERS_TXT())}${stat('Skull skill', esc((WB_SKILLS[p.boss.skill] || '').split(':')[0]))}${stat('Speed', esc(p.boss.speed) + (p.boss.spd ? ' (' + (p.boss.spd > 0 ? '+' : '') + p.boss.spd + '%)' : ''))}${stat('Defense', esc(p.boss.defTxt.replace(/ \(.*\)/, '')))}${stat('Summons', esc(p.boss.summonTxt))}${stat('Lives', p.boss.lives.toLocaleString())}${stat('Start', money(p.boss.cash))}</div>
       ${today ? `<div class="wbn-today">${today}</div>` : ''}
       ${c ? `<div class="wbn-champ">${avatarSVG(avatarOf(c.p.id), 46)}<div><small>Reigning champion</small><b>${pName(c.p.id.uid, c.p.id.name)}</b><span>${c.h && c.h.won ? 'Beat ' + esc(c.boss.name) + (c.elite ? ' (Elite)' : '') + ' in ' + fmtClock(+c.h.t || 0) : c.d.toLocaleString() + ' damage on ' + esc(c.boss.name)}</span></div></div>` : ''}
       <div class="wbn-actions"><button class="btn" data-act="wbinfo">How it works</button>${open ? '<button class="btn" data-act="wbnews-close">Later</button><button class="btn primary big wbn-fight" data-act="wbnews-fight">⚔ Fight now</button>' : '<button class="btn primary big" data-act="wbnews-close">Got it</button>'}</div>
@@ -3289,12 +3289,12 @@ function saveMasterWs(sched) {
 /** 5.1.1: World Boss setup in master control: each boss's name, HP, defense, start money, lives and summon size.
     Saved with the master control data, so every PC on the shared folder uses it. Runs already going keep their build. */
 /** Screen-reader names of the World Boss setup columns. */
-const WB_FIELD_NAMES = { hp: 'HP', def: 'damage taken %', cash: 'start money', lives: 'lives', count: 'summon size', swarm: 'swarm %', str: 'strength %', gold: 'gold gain %', aura: 'aura DEF %' };
+const WB_FIELD_NAMES = { hp: 'HP', def: 'damage taken %', cash: 'start money', lives: 'lives', count: 'summon size', spd: 'speed %', swarm: 'swarm %', str: 'strength %', gold: 'gold gain %', aura: 'aura DEF %' };
 function renderMasterWb(msg?, err?) {
     const cur = wbPick(wbWeek()).boss.id, num = (id, f, v, min, max, step = 1) =>
         `<input type="number" data-boss="${id}" data-f="${f}" value="${v}" min="${min}" max="${max}" step="${step}" aria-label="${esc(WB_DEFAULTS.find(x => x.id === id).name)}: ${WB_FIELD_NAMES[f]}">`;
     const row = (b) => {
-        const d = WB_DEFAULTS.find(x => x.id === b.id), changed = ['name', 'hp', 'def', 'cash', 'lives', 'count', 'swarm', 'str', 'gold', 'aura'].some(k => b[k] !== d[k]);
+        const d = WB_DEFAULTS.find(x => x.id === b.id), changed = ['name', 'hp', 'def', 'cash', 'lives', 'count', 'spd', 'swarm', 'str', 'gold', 'aura'].some(k => b[k] !== d[k]);
         return `<tr${b.id === cur ? ' class="now"' : ''}><td>${wbImg(b.id, 'wbart sm')}</td>
         <td class="l"><input type="text" data-boss="${b.id}" data-f="name" value="${esc(b.name)}" maxlength="20" placeholder="${esc(d.name)}" aria-label="${esc(d.name)}: name"><small class="muted">${b.id === cur ? '<b class="okc">This week</b> · ' : ''}${esc(d.speed)} · default ${esc(d.name)}${changed ? ' · <b>changed</b>' : ''}</small></td>
         <td>${num(b.id, 'hp', b.hp, WB_LIMITS.hp[0], WB_LIMITS.hp[1], 1000)}</td>
@@ -3307,11 +3307,11 @@ ${WB_MODS.map(m => '        <td>' + num(b.id, m.k, b[m.k] || 0, WB_LIMITS[m.k][0
     };
     const cfg = adminData().wb;
     openModal('master', `<div class="cardhead"><h2>World Boss setup</h2><button class="iconbtn x" data-act="master-back"><img src="assets/ui/close.svg" alt="Close"></button></div>
-    <p class="muted small" style="margin:0 0 8px"><b>Damage taken</b>: 100% is normal defense, 60% takes 40% less damage, 150% takes 50% more. <b>Summon</b>: balloons per summon. <b>Swarm</b>: more or fewer balloons per summon. <b>Strength</b>: summoned balloons' health. <b>Gold gain</b>: cash from pops and rounds. <b>Aura DEF</b>: balloons near the boss take this much less damage. 0 = off.
+    <p class="muted small" style="margin:0 0 8px"><b>Damage taken</b>: 100% is normal defense, 60% takes 40% less damage, 150% takes 50% more. <b>Summon</b>: balloons per summon. <b>Speed</b>: how fast the boss walks (50 = 50% faster, -50 = half speed). <b>Swarm</b>: more or fewer balloons per summon. <b>Strength</b>: summoned balloons' health. <b>Gold gain</b>: cash from pops and rounds. <b>Aura DEF</b>: balloons near the boss take this much less damage. 0 = off.
       Changes reach every PC on the shared folder; runs already going keep the build they started with.${cfg ? ' Last saved ' + agoShort(cfg.at) + '.' : ''}</p>
     ${Share.connected() ? '' : '<div class="warnline">The shared folder isn\'t connected: this setup is only kept on this PC.</div>'}
     ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}<div class="err" id="wbErr" role="alert" data-live="${err ? esc(err) : ''}"></div>
-    <div class="histwrap"><table class="wbtable wbsetup"><thead><tr><th></th><th class="l">Name</th><th>HP</th><th>Damage taken %</th><th>Start money</th><th>Lives</th><th>Summon</th><th>Swarm %</th><th>Strength %</th><th>Gold gain %</th><th>Aura DEF %</th><th></th></tr></thead>
+    <div class="histwrap"><table class="wbtable wbsetup"><thead><tr><th></th><th class="l">Name</th><th>HP</th><th>Damage taken %</th><th>Start money</th><th>Lives</th><th>Summon</th><th>Speed %</th><th>Swarm %</th><th>Strength %</th><th>Gold gain %</th><th>Aura DEF %</th><th></th></tr></thead>
     <tbody>${WB_BOSSES.map(row).join('')}</tbody></table></div>
     <div class="row" style="justify-content:space-between"><button class="btn danger" data-act="master-wbreset">Reset all to default</button>
       <span><button class="btn" data-act="master-back">Back</button> <button class="btn primary" data-act="master-wbsave">Save</button></span></div>`, 'wide');
@@ -3326,10 +3326,10 @@ function readMasterWb(only?) {
         x.name = String(get('name')).replace(/\s+/g, ' ').trim();
         if (!x.name)
             return d.name + ': type a name';
-        for (const f of ['hp', 'def', 'cash', 'lives', 'count', 'swarm', 'str', 'gold', 'aura']) {
+        for (const f of ['hp', 'def', 'cash', 'lives', 'count', 'spd', 'swarm', 'str', 'gold', 'aura']) {
             const raw = String(get(f)).trim(), v = +raw, [lo, hi] = WB_LIMITS[f].map(n => f === 'def' ? n * 100 : n);
             if (raw === '' || !isFinite(v) || v < lo || v > hi)
-                return x.name + ': ' + { hp: 'HP', def: 'damage taken', cash: 'start money', lives: 'lives', count: 'summon size', swarm: 'swarm', str: 'strength', gold: 'gold gain', aura: 'aura DEF' }[f] + ' must be ' + lo.toLocaleString() + ' to ' + hi.toLocaleString() + (['swarm', 'str', 'gold', 'aura'].includes(f) ? '%' : '');
+                return x.name + ': ' + { hp: 'HP', def: 'damage taken', cash: 'start money', lives: 'lives', count: 'summon size', spd: 'speed', swarm: 'swarm', str: 'strength', gold: 'gold gain', aura: 'aura DEF' }[f] + ' must be ' + lo.toLocaleString() + ' to ' + hi.toLocaleString() + (['spd', 'swarm', 'str', 'gold', 'aura'].includes(f) ? '%' : '');
             x[f] = f === 'def' ? v / 100 : v;
         }
         bosses[d.id] = x;

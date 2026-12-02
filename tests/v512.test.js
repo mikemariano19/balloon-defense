@@ -72,6 +72,27 @@ test('World Boss modifiers (5.2.1): swarm, strength, gold gain and boss aura DEF
   assert.ok(Math.abs(hp - near.hp - 0.55) < 1e-9, 'outside the aura: full damage');
 });
 
+test('World Boss speed: set in master control, changes the walk time on the map', () => {
+  const E = loadEngine();
+  E.DEV.unlockAll = true;
+  E.run('wbNow = () => ' + (E.wbDayStart(46, false) + 3600e3));
+  assert.strictEqual(E.cleanWbConfig({ at: 5, bosses: { wbgale: { spd: -500 } } }).bosses.wbgale.spd, -75, 'never stops');
+  const speed = (spd) => {
+    E.applyWbConfig(E.cleanWbConfig({ at: 5, bosses: { wbgale: { spd } } }));
+    E.createGame({ mode: 'worldboss', wbBoss: 'wbgale', wbMap: 'wb-jungle', wbWeek: 46 });
+    const g = E.game;
+    E.startRound();
+    g.spawnQ = []; g.balloons = [];
+    g.round = 39; E.wbNextRound(false); E.update(0.01);
+    return E.balloonSpeed(g.wb.ref);
+  };
+  const base = speed(0), near = (a, b) => assert.ok(Math.abs(a / b - 1) < 1e-9, a + ' vs ' + b);
+  near(speed(100), base * 2);
+  near(speed(-50), base / 2);
+  near(speed(0), base); // back to default
+  assert.strictEqual(E.wbModsOf(E.WB_BOSSES[0]).length, 0);
+});
+
 test('Champion borders (5.2.1): 10 of them, only the World Boss Champion wears their pick, everywhere', () => {
   const E = loadEngine();
   assert.strictEqual(E.CHAMP_BORDER_IDS.length, 10);
