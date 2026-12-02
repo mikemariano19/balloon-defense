@@ -8,9 +8,21 @@ const STORE_KEY = 'balloonDefense.v2'; // unchanged since v2 so older progress c
 /* Several players can share one PC: each has its own save slot, listed in the roster. Everything below
    (settings, profile, runs, tower XP) belongs to the active player; switching players reloads the page. */
 const ROSTER_KEY = 'balloonDefense.players';
+/** Play as guest: a demo player kept only in this browser tab (sessionStorage). It is never in the roster, so it is never
+    shared, backed up or ranked, and it can't touch a real profile. */
+const GUEST_KEY = 'balloonDefense.guest';
+function slotStorage(key) { return key === GUEST_KEY ? sessionStorage : localStorage; }
+function guestInTab() {
+    try {
+        return typeof sessionStorage !== 'undefined' && !!sessionStorage.getItem(GUEST_KEY);
+    }
+    catch (e) {
+        return false;
+    }
+}
 function readSlot(key) {
     try {
-        return JSON.parse(localStorage.getItem(key) || '{}') || {};
+        return JSON.parse(slotStorage(key).getItem(key) || '{}') || {};
     }
     catch (e) {
         return {};
@@ -34,7 +46,8 @@ function saveRoster(r) {
     }
     catch (e) { }
 }
-let ACTIVE_KEY = roster().active;
+let ACTIVE_KEY = guestInTab() ? GUEST_KEY : roster().active;
+function isGuest() { return ACTIVE_KEY === GUEST_KEY; }
 /** Set when master control deleted the active profile (profile.ts dropProfileHere): nothing is saved until the page reloads. */
 let SAVES_OFF = false;
 const store = {
@@ -50,7 +63,7 @@ const store = {
                 o.pc = thisPcId();
             if (!replace && typeof keepProgress === 'function')
                 o = keepProgress(readSlot(ACTIVE_KEY), o);
-            localStorage.setItem(ACTIVE_KEY, JSON.stringify(o));
+            slotStorage(ACTIVE_KEY).setItem(ACTIVE_KEY, JSON.stringify(o));
         }
         catch (e) { }
     },

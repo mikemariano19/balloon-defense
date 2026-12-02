@@ -94,6 +94,8 @@ const Chat = {
         const id = getId();
         if (!id || !loggedIn())
             return 'Log in first';
+        if (isGuest())
+            return 'Guests can\'t chat';
         if (!Share.connected())
             return 'Connect the shared folder in Settings to chat';
         const why = chatProblem(body.text);

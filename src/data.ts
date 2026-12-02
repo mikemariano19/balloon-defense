@@ -520,6 +520,7 @@ const PATH_COL = ['#4fc3f7', '#ffb74d', '#ba68c8'];
 /** Release notes, newest first (the News panel on the home page). */
 const NEWS = [
     { v: '5.3.1', date: '2026-12-01', items: [
+            'Play as guest: a button on the sign-in page to try the game without a profile. Every tower is open. Progress lasts only while the tab is open; World Boss fights, chat and ranks need a profile.',
             'Master control: Test fight. Fight any boss on any map, Normal or Elite, from round 1 or straight at a tier, with any boss modifiers (Speed, Swarm, Strength, Gold gain, Boss aura DEF). Nothing is saved.',
             'Heroes are much stronger. Damage grows with their level, towers within 150 px attack faster from level 4, abilities hit far harder (blimps and bosses most), and every X ability makes bosses take 25% more damage for 10 s. After level 10 they earn mastery: up to +100% damage.',
             'World Boss (Normal and Elite): fixed heroes not getting XP. They now level up every round, like on other maps.',

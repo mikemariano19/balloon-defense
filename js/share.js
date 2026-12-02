@@ -329,7 +329,7 @@ const Share = {
        Each finished game is one small file in <folder>/balloon-defense-events/. Other PCs show the ones from the last
        10 minutes they haven't seen yet. Files older than a day are cleaned up by whichever PC sees them. */
     async postEvent(ev) {
-        if (!this.connected())
+        if (!this.connected() || isGuest())
             return;
         try {
             const dir = await this.handle.getDirectoryHandle(EVENT_DIR, { create: true });
@@ -421,7 +421,7 @@ const Share = {
        shared folder (<folder>/balloon-defense-backups/<uid>/) when it is connected, and always in this browser (IndexedDB). */
     async autoBackup(data = store.all()) {
         const uid = data && data.id && data.id.uid;
-        if (!uid)
+        if (!uid || isGuest())
             return false;
         const at = Date.now(), copy = { v: 1, at, data };
         let ok = false;

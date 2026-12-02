@@ -309,6 +309,30 @@ function setSession(uid) {
 }
 /** True when the active profile plays on this PC and is logged in on this tab. Only then can it play, chat or show online. */
 function loggedIn() { const id = getId(); return activePlayable() && (!sessionOn() || sessionUid() === id.uid); }
+/* ---------- Play as guest ---------- */
+/** Player level of a guest: high enough that every tower is open to try. */
+const GUEST_LEVEL = 6;
+/** Starts a guest in this tab (the page reloads after). False when the browser blocks tab storage. */
+function startGuest() {
+    try {
+        sessionStorage.setItem(GUEST_KEY, JSON.stringify({ settings: SETTINGS, seen: { version: VERSION }, profile: Object.assign({}, PROFILE_DEFAULT, { xp: xpForLevel(GUEST_LEVEL) }),
+            id: { uid: 'guest', name: 'Guest', tag: '0000', home: { pc: thisPcId(), at: 1 } } }));
+        setSession('guest');
+        return sessionUid() === 'guest';
+    }
+    catch (e) {
+        return false;
+    }
+}
+/** Ends the guest of this tab: its progress is gone (the page reloads after). */
+function endGuest() {
+    SAVES_OFF = true;
+    try {
+        sessionStorage.removeItem(GUEST_KEY);
+    }
+    catch (e) { }
+    setSession('');
+}
 /* ---------- Home PC (5.0) ----------
    A profile plays only on its home PC: id.home = { pc, at }. Other PCs show it, view-only. "Find my profile" moves it
    to a new PC (a newer claim), and the old PC then can't play it any more. */
@@ -841,6 +865,8 @@ function cancelNewPlayer() {
 /** Deletes the active profile for good (only its own PC may: see isPcOwner). Another player on this PC becomes active,
     or the next visit starts with the create screen. Returns the deleted uid. */
 function deleteActiveProfile() {
+    if (isGuest())
+        return '';
     const r = roster(), key = r.active, id = readSlot(key).id, uid = id && id.uid;
     if (!uid || !isPcOwner(uid))
         return '';

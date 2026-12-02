@@ -207,6 +207,8 @@ function quietWbEnd() { UI.leavingWb = true; wbEnd(false); UI.leavingWb = false;
 function startWorldBoss() {
     if (!loggedIn())
         return openLogin();
+    if (isGuest())
+        return guestNo('World Boss fights need');
     const mode = wbOpenMode();
     if (!mode) {
         toast('The World Boss (' + (wbNextStart().elite ? 'Elite' : 'Normal') + ') opens ' + wbOpensTxt() + ' your time (' + wbPhClock(wbNextStart().at) + ' PH time).', 'warn');
@@ -1406,7 +1408,7 @@ function openSettings(focus?) {
     ${row('confirmSell', 'Confirm before selling', 'Ask before selling a tower', SETTINGS.confirmSell)}
     ${row('notify', 'Other players\' results', 'A notification when another player wins or loses a game (shared folder)', SETTINGS.notify !== false)}
     ${row('chatToasts', 'Chat pop-ups during games', 'New chat messages show at the top of the screen for 5 seconds while you play', SETTINGS.chatToasts !== false)}
-    <h3 id="shHead" style="margin:18px 0 4px">Shared folder (players on other PCs)</h3>
+    ${isGuest() ? '<p class="muted small" style="margin:18px 0 0">Guest: nothing is backed up or shared. Create a profile to keep your progress.</p>' : `<h3 id="shHead" style="margin:18px 0 4px">Shared folder (players on other PCs)</h3>
     <p class="small" id="shStatus" style="margin:0 0 8px">${shareStatusText()}</p>
     <div class="row left" id="shBtns">${shareButtonsHTML(true)}</div>
     <h3 id="bkHead" style="margin:18px 0 4px">Backup</h3>
@@ -1419,7 +1421,9 @@ function openSettings(focus?) {
     <textarea id="restoreTxt" placeholder="To restore, paste a backup code here (it starts with BD4-)" spellcheck="false"></textarea>
     <div class="row left"><button class="btn" data-act="restore">Restore from code</button><span class="muted small" id="bkMsg"></span></div>
     <p class="muted small" style="margin:14px 0 0">Your profile plays only on this PC. It is also saved to the shared folder a few seconds after every change, so it can be found again with <b>Find my profile</b> if this browser ever loses it.</p>
-    <div class="row"><button class="btn primary" data-act="close">Done</button></div>`);
+    `}<div class="row"><button class="btn primary" data-act="close">Done</button></div>`);
+    if (isGuest())
+        return;
     fillAutoBackups();
     if (focus === 'backup' || focus === 'share')
         setTimeout(() => c.querySelector(focus === 'share' ? '#shHead' : '#bkHead').scrollIntoView({ block: 'start' }), 30);
@@ -1692,6 +1696,7 @@ function authPage(tab, inner) {
       <section class="authmain">
         <div class="seg ptabs"><button data-act="signin" class="${tab === 'login' ? 'on' : ''}">Log in</button><button data-act="tocreate" class="${tab === 'register' ? 'on' : ''}">Register</button></div>
         ${inner}
+        <div class="guestline"><button class="btn wide" data-act="guest">Play as guest</button><span>Try the game now. Guest progress isn't saved.</span></div>
         <div class="authfoot"><button class="linkbtn" data-act="restorecode">Restore a backup code</button><span>·</span><button class="linkbtn" data-act="master">Master control</button></div>
       </section></div>`;
 }
@@ -1982,11 +1987,50 @@ function afterLogin() {
     openWbNews();
 }
 function logout() {
+    if (isGuest())
+        return leaveGuest();
     if (game && !game.over)
         snapshot();
     saveProfile();
     setSession('');
     location.reload();
+}
+/* ---------- Play as guest ---------- */
+function playAsGuest() {
+    if (loggedIn())
+        return;
+    if (!startGuest())
+        return toast('This browser blocks tab storage, so guest play can\'t start', 'warn');
+    location.reload();
+}
+/** Ends guest play and goes back to the sign-in page (or straight to Register). */
+function leaveGuest(register?) {
+    endGuest();
+    try {
+        if (register)
+            sessionStorage.setItem('balloonDefense.toRegister', '1');
+    }
+    catch (e) { }
+    location.reload();
+}
+function takeToRegister() { try {
+    const v = sessionStorage.getItem('balloonDefense.toRegister');
+    sessionStorage.removeItem('balloonDefense.toRegister');
+    return !!v;
+}
+catch (e) {
+    return false;
+} }
+function guestNo(what) { toast(what + ' a profile. Open Guest at the top to log in or register.', 'warn'); }
+/** The guest's card, in place of a profile card. */
+function openGuestCard() {
+    const L = playerLevel(), cur = xpForLevel(L), next = xpForLevel(L + 1);
+    openModal('guestcard', `<div class="cardhead"><h2>Guest</h2><button class="iconbtn x" data-act="close" title="Close"><img src="assets/ui/close.svg" alt="Close"></button></div>
+    <div class="authnote">${avatarSVG(getId(), 56)}<div><b>You are playing as a guest.</b>
+      <span>Progress stays in this tab only and is gone when you close it or leave. Guest games aren't ranked, and World Boss fights and chat need a profile.</span></div></div>
+    <div class="lvlbig"><b>Level ${L}</b><div class="xpbar"><i style="width:${Math.round(100 * (PROFILE.xp - cur) / (next - cur))}%"></i></div><span>${(PROFILE.xp - cur).toLocaleString()} / ${(next - cur).toLocaleString()} XP to level ${L + 1}</span></div>
+    <div class="bigstats"><div><b>${PROFILE.games}</b><span>Games played</span></div><div><b>${PROFILE.wins}</b><span>Wins</span></div><div><b>${PROFILE.pops.toLocaleString()}</b><span>Balloons popped</span></div></div>
+    <div class="row"><button class="btn" data-act="guest-leave">Leave or log in</button><button class="btn primary" data-act="guest-register">Create a profile</button></div>`);
 }
 /** Change your password (from your profile card). */
 function openChangePw() {
@@ -2267,7 +2311,7 @@ function badgeRow(map) {
 }
 function renderProfileChip() {
     const p = getId();
-    $('profChip').innerHTML = p && loggedIn() ? `${avatarSVG(p, 44)}<span class="pc"><b>${pName(p.uid, p.name)}<i>#${p.tag}</i></b><small>${currentTitle(p).name} · Lv ${playerLevel()}</small></span>` : '<span class="pc"><b>Log in</b></span>';
+    $('profChip').innerHTML = p && loggedIn() ? `${avatarSVG(p, 44)}<span class="pc"><b>${pName(p.uid, p.name)}${isGuest() ? '' : `<i>#${p.tag}</i>`}</b><small>${isGuest() ? 'Not saved' : currentTitle(p).name} · Lv ${playerLevel()}</small></span>` : '<span class="pc"><b>Log in</b></span>';
 }
 function showActToast(html) {
     const el = $('actToast');
@@ -2318,7 +2362,7 @@ function buildMenu() {
     });
     $('menufoot').textContent = (ART_FAILED ? `⚠ ${ART_FAILED} art files didn't load — keep the "assets" folder next to index.html. ` : '') +
         `Map badges: ${badgeCount()} / ${MAPS.length * 4} · Win a map on Easy, Medium, Hard and Nightmare for its badges. Win challenge modes for stars. · v${VERSION}`;
-    if (backupDue())
+    if (!isGuest() && backupDue())
         showActToast(`<span>You've played ${PROFILE.games - (PROFILE.backupAt || 0)} games since your last backup.</span><button class="btn primary small" data-bk="1">Back up now</button>`);
 }
 $('tiers').addEventListener('click', (e) => { const b = (e.target as any).closest('[data-tier]'); if (b) {
@@ -2363,7 +2407,7 @@ function boardRow(pl, rank, right, sub) {
 /* ----- Home page: the players and the tier boards ----- */
 function renderPlayers(players) {
     const here = players.filter(p => !p.remote).length, away = players.length - here;
-    $('playersNote').textContent = players.length <= 1 ? (Share.connected() ? 'Only you so far: other PCs appear here once they connect to the same folder' : 'Only you so far')
+    $('playersNote').textContent = players.length <= 1 ? (Share.connected() ? 'Only you so far: other PCs appear here once they connect to the same folder' : (isGuest() ? '' : 'Only you so far'))
         : here + ' on this PC' + (away ? ' · ' + away + ' from other PCs' : '') + ' · click one to see their profile';
     $('shareBox').innerHTML = shareButtonsHTML(false);
     // 5.1: you first, then everyone online, then the others by who was on last ("30m ago", "4h ago")
@@ -2507,7 +2551,13 @@ function openRestoreCode() {
 }
 /** Modal buttons for the player screens. Returns true when handled. */
 function playerAction(a, b) {
-    if (a === 'restorecode')
+    if (a === 'guest')
+        playAsGuest();
+    else if (a === 'guest-leave')
+        leaveGuest();
+    else if (a === 'guest-register')
+        leaveGuest(true);
+    else if (a === 'restorecode')
         openRestoreCode();
     else if (a === 'backcreate' || a === 'signin')
         openLogin();
@@ -2756,6 +2806,8 @@ $('mNews').addEventListener('click', openNews);
 
 /* ----- Profile cards (yours and every other player's on this PC) ----- */
 function openProfileCard(key = ACTIVE_KEY) {
+    if (key === GUEST_KEY)
+        return openGuestCard();
     const players = allPlayers(), pl = players.find(x => x.key === key);
     if ((!pl || pl.me) && key === ACTIVE_KEY && !loggedIn())
         return openLogin();
@@ -3035,7 +3087,7 @@ function closeWbNews() {
 }
 /** World Boss notifications: a new boss, last week's results and your medal (each only once). */
 function checkWbNotes() {
-    if (!loggedIn())
+    if (!loggedIn() || isGuest())
         return;
     for (const n of wbNotes(allPlayers()))
         addNote(n);
@@ -3083,7 +3135,7 @@ $('mBell').addEventListener('click', openNotes);
 /* ---------- Chat ---------- */
 function chatReadAt() { return +store.get('chatRead', 0) || 0; }
 function refreshChatDot() {
-    const n = loggedIn() ? Chat.unread(chatReadAt()) : 0;
+    const n = loggedIn() && !isGuest() ? Chat.unread(chatReadAt()) : 0;
     $('mChat').classList.toggle('dot', n > 0 && UI.modal !== 'chat');
 }
 /** Rank in chat (5.1): the Global Top 10 place when the player has one, and always their level. */
@@ -3136,6 +3188,8 @@ setInterval(() => { if (UI.modal === 'chat')
 function openChat() {
     if (!loggedIn())
         return openLogin();
+    if (isGuest())
+        return guestNo('Chat needs');
     const off = !Share.connected();
     openModal('chat', `<div class="cardhead"><h2>Chat</h2><button class="iconbtn x" data-act="close"><img src="assets/ui/close.svg" alt="Close"></button></div>
     <p class="muted small" style="margin:0 0 8px">Everyone on the shared folder · messages are cleared after 24 hours</p>
@@ -3682,7 +3736,7 @@ function masterAction(a, b) {
 /* ---------- Protection bar: progress is only in this browser (PP-8) ---------- */
 function renderProtectBar() {
     const el = $('protectBar'), st = Share.state;
-    const show = loggedIn() && (st === 'off' || st === 'paused' || st === 'error');
+    const show = loggedIn() && !isGuest() && (st === 'off' || st === 'paused' || st === 'error');
     el.classList.toggle('on', show);
     if (show)
         el.innerHTML = `<b>Progress is only on this PC.</b><span>Connect the shared folder to protect it.</span>${st === 'paused'
@@ -3692,7 +3746,7 @@ $('protectBar').addEventListener('click', (e) => { const b = (e.target as any).c
     shareAction(b.dataset.act, b); });
 /** Global #1 changed since this PC last looked: a notification (not on the first look). */
 function checkCrownNote() {
-    if (!loggedIn())
+    if (!loggedIn() || isGuest())
         return;
     const key = 'balloonDefense.lastCrown';
     let last = null;
@@ -3714,7 +3768,7 @@ function checkCrownNote() {
 }
 /** 5.1.1: someone dominated a map (every difficulty cleared), or took one of my medals. A notification and a pop-up. */
 function checkBoardNotes(players = allPlayers()) {
-    if (!loggedIn())
+    if (!loggedIn() || isGuest())
         return;
     const dom = dominationNotes(players, store.get('domSeen', null)), lost = medalLostNotes(players, store.get('medalSeen', null));
     for (const [k, v] of [['domSeen', dom.seen], ['medalSeen', lost.seen]] as any)
@@ -3799,7 +3853,10 @@ function boot() {
             UI.loginNote = lost.length ? `<b>${lost.join(', ')}</b> ${lost.length > 1 ? 'were' : 'was'} logged in on another PC and moved there. Log in to bring ${lost.length > 1 ? 'one' : 'it'} back to this PC.` : '';
             if (sessionUid() && hasProfile() && sessionUid() !== getId().uid)
                 setSession(''); // the tab's log-in belonged to a profile that isn't here any more
-            openLogin(UI.loginNote);
+            if (takeToRegister())
+                openCreateProfile();
+            else
+                openLogin(UI.loginNote);
         }
         else if (takeJustIn())
             afterLogin(); // logged in, and the page reloaded to load that profile: the World Boss news now
