@@ -71,6 +71,8 @@ function afterGameEnd(res) {
     if (!g || g.ended)
         return;
     g.ended = true;
+    if (g.test)
+        return; // a test fight leaves no trace
     saveDailyRun(g);
     let rank = 0;
     if (res && res.run && !g.wb) {
@@ -123,6 +125,13 @@ function onWorldBossEnd(res) {
     if (UI.leavingWb)
         return;
     UI.paused = true;
+    if (g.test) {
+        openModal('end', `<div style="text-align:center"><img class="wbart big" src="assets/balloons/${w.boss.id}.svg" alt=""><h2>${res.killed ? esc(w.boss.name) + ' defeated!' : 'Test fight over'}</h2>
+        <p class="lead">${w.escaped ? 'Tier ' + (w.escTier || w.tier) + ' reached the END.' : res.killed ? 'All tiers were popped.' : 'It ended on round ' + g.round + '.'} Nothing was saved.</p></div>
+        <div class="bigstats"><div><b>${w.tiers - Math.max(0, (g.test.tier || 1) - 1)}</b><span>Tiers popped</span></div><div><b>${Math.round(w.damage).toLocaleString()}</b><span>Damage</span></div><div><b>${g.round}</b><span>Round</span></div><div><b>${fmtClock(g.clock)}</b><span>Fight time</span></div><div><b>${Math.max(0, g.lives).toLocaleString()}</b><span>Lives left</span></div></div>
+        <div class="row"><button class="btn" data-act="menu">Leave test</button><button class="btn" data-act="test-change">Change fight</button><button class="btn primary big" data-act="wbfight">Test again</button></div>`);
+        return;
+    }
     const mins = Math.max(1, Math.round(w.t / 60));
     openModal('end', `${res.killed ? `<div class="confetti">${Array.from({ length: 24 }, (_, i) => `<i style="--i:${i};--c:${['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#ce93d8'][i % 5]}"></i>`).join('')}</div>` : ''}
     <div style="text-align:center"><img class="wbart big" src="assets/balloons/${w.boss.id}.svg" alt=""><h2>${res.killed ? esc(w.boss.name) + ' defeated!' : 'World Boss run over'}</h2>
@@ -132,6 +141,70 @@ function onWorldBossEnd(res) {
     ${res.best ? '<p class="runline"><b class="newbest">New best today!</b></p>' : ''}${txpLine()}
     <div class="row"><button class="btn" data-act="menu"><img class="icon" src="assets/ui/home.svg" alt="">Home</button><button class="btn primary big" data-act="wbfight">Fight again</button></div>`);
 }
+/* ---------- Test fight (master control): any boss on any map, from round 1 or straight at a tier. Nothing is saved. ---------- */
+/** Suggested start money for round 1 and for tiers 1 to 5. */
+const TEST_CASH = [0, 40000, 90000, 160000, 250000, 350000];
+/** The form. `again` = opened from a test that is running (or just ended), without the master password. */
+function renderTestFight(again = false) {
+    const o = UI.testCfg || {}, p = wbPick(wbWeek()), boss = o.wbBoss || p.boss.id, map = o.wbMap || p.map.id, t = o.test || { tier: 0, cash: (WB_BOSSES.find(b => b.id === boss) || WB_BOSSES[0]).cash, skills: 1 };
+    const opt = (v, txt, sel) => `<option value="${v}"${sel ? ' selected' : ''}>${esc(txt)}</option>`;
+    openModal(again ? 'testfight' : 'master', `<div class="cardhead"><h2>Test fight</h2><button class="iconbtn x" data-act="${again ? 'test-back' : 'master-back'}"><img src="assets/ui/close.svg" alt="Close"></button></div>
+    <p class="muted small" style="margin:0 0 10px">Fight any boss now. The boss modifiers start from its saved World Boss setup; changes here count for this test only. Every tower and upgrade is open. <b>Nothing is saved</b>: no score, XP, stats or history. A hero placed here has the level it would have on the starting round.</p>
+    <div class="err" id="tfErr" role="alert"></div>
+    <div class="tfgrid">
+      <label>Boss<select id="tfBoss">${WB_BOSSES.map(b => opt(b.id, b.name, b.id === boss)).join('')}</select></label>
+      <label>Map<select id="tfMap">${WB_MAPS.map(m => opt(m.id, m.name, m.id === map)).join('')}</select></label>
+      <label>Fight<select id="tfElite">${opt('0', 'Normal', !o.wbElite)}${opt('1', 'Elite', !!o.wbElite)}</select></label>
+      <label>Start at<select id="tfTier">${opt(0, 'Round 1', !t.tier)}${WB_TIER_ROUNDS.map((r, i) => opt(i + 1, 'Tier ' + (i + 1) + ' (round ' + r + ')', t.tier === i + 1)).join('')}</select></label>
+      <label>Start money<input id="tfCash" type="number" min="0" max="10000000" step="1000" value="${t.cash}"></label>
+      <label>Tower skills<select id="tfSkills">${opt('1', 'Level 20 towers (20 points)', !!t.skills)}${opt('0', 'None', !t.skills)}</select></label>
+    </div>
+    <h3 class="tfh">Boss modifiers <small class="muted">percent, 0 = normal</small></h3>
+    <div class="tfgrid mods">${WB_MODS.map(m => `<label>${m.name} %<input id="tf-${m.k}" type="number" min="${WB_LIMITS[m.k][0]}" max="${WB_LIMITS[m.k][1]}" step="5" value="${t.mods ? t.mods[m.k] : 0}"></label>`).join('')}</div>
+    <div class="row">${again ? '<button class="btn" data-act="menu">Leave test</button>' : ''}<button class="btn" data-act="${again ? 'test-back' : 'master-back'}">Back</button><button class="btn primary big" data-act="${again ? 'test-start' : 'master-teststart'}">Start test fight</button></div>`);
+    const cash = () => { const n = +$('tfTier').value; $('tfCash').value = n ? TEST_CASH[n] : WB_BOSSES.find(b => b.id === $('tfBoss').value).cash; };
+    const mods = () => WB_MODS.forEach(m => { $('tf-' + m.k).value = +WB_BOSSES.find(b => b.id === $('tfBoss').value)[m.k] || 0; });
+    if (!t.mods)
+        mods();
+    $('tfTier').onchange = cash;
+    $('tfBoss').onchange = () => { mods(); if (!+$('tfTier').value)
+        cash(); };
+}
+/** Back from Change fight: to the paused test, or to its result card. */
+function testBack() {
+    if (game.over)
+        onWorldBossEnd(game.wb.result);
+    else
+        openPause();
+}
+function startTestFight() {
+    const raw = String($('tfCash').value).trim(), cash = Math.round(+raw);
+    if (raw === '' || !isFinite(cash) || cash < 0 || cash > 1e7) {
+        liveText($('tfErr'), 'Start money must be 0 to 10,000,000');
+        return;
+    }
+    const mods = {};
+    for (const m of WB_MODS) {
+        const [lo, hi] = WB_LIMITS[m.k], txt = String($('tf-' + m.k).value).trim(), v = Math.round(+txt);
+        if (txt === '' || !isFinite(v) || v < lo || v > hi) {
+            liveText($('tfErr'), m.name + ' must be ' + lo + '% to ' + hi + '%');
+            return;
+        }
+        mods[m.k] = v;
+    }
+    UI.testCfg = { mode: 'worldboss', wbBoss: $('tfBoss').value, wbMap: $('tfMap').value, wbElite: $('tfElite').value === '1',
+        test: { tier: +$('tfTier').value, cash, skills: +$('tfSkills').value, mods } };
+    runTestFight();
+}
+function runTestFight() {
+    if (game && game.wb && !game.over)
+        quietWbEnd();
+    UI.testing = true;
+    syncLock(); // a test also runs while nobody is logged in
+    startGame(Object.assign({}, UI.testCfg));
+}
+/** Ends the World Boss run without its result card. */
+function quietWbEnd() { UI.leavingWb = true; wbEnd(false); UI.leavingWb = false; }
 /** Starts this week's World Boss fight. */
 function startWorldBoss() {
     if (!loggedIn())
@@ -192,7 +265,7 @@ function startGame(cfg, snap) {
     lastNextRound = -1;
     abilityKey = null; // always rebuild the tray: '' would keep the last game's buttons when this one has none yet
     const modeTxt = game.daily ? 'Daily' : game.mode !== 'standard' ? MODES[game.mode].name : tierOf(game.map.tier).name;
-    $('hMap').textContent = game.wb ? 'World Boss · ' + game.wb.boss.name + ' · ' + game.map.name : game.map.name + ' · ' + game.diff.name + ' · ' + modeTxt;
+    $('hMap').textContent = game.wb ? (game.test ? 'TEST · ' : 'World Boss · ') + game.wb.boss.name + ' · ' + game.map.name : game.map.name + ' · ' + game.diff.name + ' · ' + modeTxt;
     $('game').classList.toggle('wbgame', !!game.wb);
     buildShop();
     renderPanel();
@@ -220,8 +293,16 @@ function goMenu() {
     saveProfile();
     closeModal();
     UI.paused = true;
+    const test = UI.testing;
+    UI.testing = false;
+    if (test) {
+        game.test = null; // over: the home page must not see everything unlocked
+        syncLock();
+    }
     buildMenu();
     show('menu');
+    if (test && !loggedIn())
+        openLogin();
 }
 function pause() {
     if (!game || game.over || UI.modal)
@@ -449,9 +530,10 @@ function refreshAbilities() {
     });
 }
 function toggleTray() { SETTINGS.abilTray = !SETTINGS.abilTray; saveSettings(); refreshAbilities(); }
-$('abilToggle').addEventListener('click', toggleTray);
 $('abilBtn').addEventListener('click', toggleTray);
 /* ---------- Stats helpers ---------- */
+/** Damage as shown: a whole number (skills and Tower setup can make it a fraction; the game still uses the exact value). */
+function dmgTxt(d) { return d > 0 ? Math.max(1, Math.round(d)) : 0; }
 function statRows(type, s) {
     if (s.mode === 'mine')
         return [['Income', money(s.income) + '/' + MINE_PAY_TIME + 's'], ['Pop bonus', s.popBonus ? '+' + Math.round(s.popBonus * 100) + '%' : '—'], ['Interest', s.vault ? Math.round(s.vault * 100) + '%/' + MINE_PAY_TIME + 's' : '—'], ['Lives', s.lives ? '+' + s.lives + '/round' : '—']];
@@ -459,7 +541,7 @@ function statRows(type, s) {
         return [['Aura', s.aura], ['Speed', s.buffRate ? '+' + Math.round(s.buffRate * 100) + '%' : '—'], ['Range', s.buffRange ? '+' + Math.round(s.buffRange * 100) + '%' : '—'],
             ['Damage', s.buffDmg ? '+' + s.buffDmg : '—'], ['Pierce', s.buffPierce ? '+' + s.buffPierce : '—'], ['Camo', s.buffCamo ? 'Yes' : '—']];
     const rows = [];
-    rows.push(['Damage', s.mode === 'pulse' ? (s.dmg ? s.dmg + ' + freeze' : 'Freeze') : s.dmg]);
+    rows.push(['Damage', s.mode === 'pulse' ? (s.dmg ? dmgTxt(s.dmg) + ' + freeze' : 'Freeze') : dmgTxt(s.dmg)]);
     if (s.mode === 'pulse')
         rows.push(['Freeze', s.freeze.toFixed(1) + 's']);
     else if (s.mode === 'chain')
@@ -494,7 +576,7 @@ function badges(type, s) {
     else
         b.push('<span class="badge lead">Pops lead</span>');
     if (s.bm > 1)
-        b.push(`<span class="badge blimp">${s.bm}x vs blimps</span>`);
+        b.push(`<span class="badge blimp">${+s.bm.toFixed(2)}x vs blimps</span>`);
     b.push(sightBlocked(s) ? '<span class="badge sight">Needs line of sight</span>' : '<span class="badge">Ignores scenery</span>');
     if (TD[type].water)
         b.push('<span class="badge water">Water only</span>');
@@ -502,8 +584,8 @@ function badges(type, s) {
 }
 function deltas(a, b) {
     const out = [];
-    if (b.dmg !== a.dmg && b.dmg !== undefined)
-        out.push((b.dmg > a.dmg ? '+' : '') + (b.dmg - a.dmg) + ' dmg');
+    if (b.dmg !== undefined && dmgTxt(b.dmg) !== dmgTxt(a.dmg))
+        out.push((b.dmg > a.dmg ? '+' : '') + (dmgTxt(b.dmg) - dmgTxt(a.dmg)) + ' dmg');
     if (b.pierce !== a.pierce && b.pierce !== undefined)
         out.push('Pierce ' + a.pierce + '→' + b.pierce);
     if (b.rate !== a.rate && b.rate)
@@ -989,6 +1071,8 @@ document.addEventListener('keydown', (e) => {
             resume();
         else if (UI.modal === 'wbnews')
             closeWbNews();
+        else if (UI.modal === 'testfight' && UI.testing)
+            testBack();
         else if (!modalLocked())
             closeModalAndResume();
         return;
@@ -1199,6 +1283,10 @@ $('modal').addEventListener('click', (e) => {
             closeWbNews();
         else if (UI.modal === 'pause')
             resume();
+        else if (UI.modal === 'testfight') {
+            if (UI.testing)
+                testBack();
+        }
         else if (!modalLocked())
             closeModalAndResume();
         return;
@@ -1222,6 +1310,12 @@ $('modal').addEventListener('click', (e) => {
         resume();
     else if (a === 'menu')
         goMenu();
+    else if (a === 'test-change' || a === 'test-start' || a === 'test-back') {
+        if (UI.testing)
+            a === 'test-change' ? renderTestFight(true) : a === 'test-back' ? testBack() : startTestFight();
+    }
+    else if (UI.testing && (a === 'wbfight' || a === 'retry' || a === 'restart'))
+        runTestFight();
     else if (a === 'wbfight' || ((a === 'retry' || a === 'restart') && game && game.wb)) {
         if (game && game.wb && !game.over) {
             UI.leavingWb = true;
@@ -1324,14 +1418,17 @@ function openPause(note) {
         : esc(game.map.name) + ' · ' + game.diff.name + ' · Round ' + game.round}${note ? '<br>' + esc(note) : ''}</p></div>
     <div class="row" style="flex-direction:column;align-items:stretch;max-width:280px;margin:16px auto 0">
       <button class="btn primary big" data-act="resume" style="justify-content:center">Resume</button>
-      <button class="btn" data-act="settings" style="justify-content:center"><img class="icon" src="assets/ui/gear.svg" alt="">Settings</button>
+      ${game.test ? '<button class="btn" data-act="test-change" style="justify-content:center">Change fight</button>' : ''}
+      <button class="btn${game.test ? ' hide' : ''}" data-act="settings" style="justify-content:center"><img class="icon" src="assets/ui/gear.svg" alt="">Settings</button>
       <button class="btn" data-act="help" style="justify-content:center"><img class="icon" src="assets/ui/help.svg" alt="">Info</button>
-      <button class="btn" data-act="restart" style="justify-content:center"><img class="icon" src="assets/ui/restart.svg" alt="">${wb ? 'End run and fight again' : 'Restart map'}</button>
-      <button class="btn" data-act="menu" style="justify-content:center"><img class="icon" src="assets/ui/home.svg" alt="">${wb ? 'End run &amp; home' : 'Save &amp; home'}</button>
-    </div><p class="muted" style="text-align:center;font-size:12px;margin-top:14px">${wb ? 'A World Boss run can\'t be saved half-way. Your damage so far always counts.' : 'Your game saves automatically every few seconds. Game clock: ' + fmtClock(game.clock)}</p>`);
+      <button class="btn" data-act="restart" style="justify-content:center"><img class="icon" src="assets/ui/restart.svg" alt="">${game.test ? 'Restart test' : wb ? 'End run and fight again' : 'Restart map'}</button>
+      <button class="btn" data-act="menu" style="justify-content:center"><img class="icon" src="assets/ui/home.svg" alt="">${game.test ? 'Leave test' : wb ? 'End run &amp; home' : 'Save &amp; home'}</button>
+    </div><p class="muted" style="text-align:center;font-size:12px;margin-top:14px">${game.test ? 'Test fight: nothing is saved.' : wb ? 'A World Boss run can\'t be saved half-way. Your damage so far always counts.' : 'Your game saves automatically every few seconds. Game clock: ' + fmtClock(game.clock)}</p>`);
 }
 /* ---------- Settings & backup ---------- */
 function openSettings(focus) {
+    if (UI.testing)
+        return toast('Settings are closed in a test fight', 'warn');
     const row = (key, title, sub, on, act) => `<div class="setting"><div><b>${title}</b><span>${sub}</span></div><button class="toggle${on ? ' on' : ''}" data-act="${act || 'toggle'}" data-key="${key}" aria-pressed="${!!on}" aria-label="${esc(title)}"></button></div>`;
     const c = openModal('settings', `<div class="cardhead"><h2>Settings</h2><button class="iconbtn x" data-act="close"><img src="assets/ui/close.svg" alt="Close"></button></div>
     ${row('sound', 'Sound effects', 'Soft pops and booms. Off by default so it stays quiet at work (M)', SETTINGS.sound)}
@@ -1574,7 +1671,7 @@ function refreshDraft() {
    Log in: pick your profile (search by name), then type your password (a profile without one makes it now). A profile
    from another PC moves here when you log in. New players use the registration form (one profile per PC). */
 /** Locks the app (home page hidden) while nobody is logged in on this tab. */
-function syncLock() { document.body.classList.toggle('locked', !loggedIn()); }
+function syncLock() { document.body.classList.toggle('locked', !loggedIn() && !UI.testing); }
 const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
 /** A password box with a show/hide button and a Caps Lock warning. */
 function pwField(id, label, o = {}) {
@@ -2014,6 +2111,8 @@ function maybeWhatsNew() {
 }
 /* ---------- Upgrade tree screen ---------- */
 function openTree(type, from) {
+    if (UI.testing)
+        return toast('Upgrades are closed in a test fight', 'warn');
     if (type && TD[type] && TD[type].hero) { // a hero opens the Heroes tab on that hero
         UI.treeKind = 'heroes';
         UI.heroType = type;
@@ -2320,7 +2419,7 @@ function openMapModal(i) {
 }
 /* ---------- Players on this PC: player list, leaderboards, profile cards ---------- */
 /** Modals the player can't click away: game results, and the first-run profile screens. */
-function modalLocked() { return UI.modal === 'end' || (!loggedIn() && ['login', 'loginpw', 'register', 'restore'].includes(UI.modal)); }
+function modalLocked() { return UI.modal === 'end' || UI.modal === 'testfight' || (!loggedIn() && ['login', 'loginpw', 'register', 'restore'].includes(UI.modal)); }
 function runResult(r) { return r.cleared ? (r.livesLost ? r.livesLost + ' lost · ' : '★ ') + fmtClock(r.clock) : 'Round ' + r.round; }
 function titleOf(pl) { const t = titleById(pl.id.title); return pl.profile.pops >= t.pops ? t : TITLES[0]; }
 /** Rank badge: a medal for places 1–3, the number after that. */
@@ -3316,7 +3415,7 @@ function renderMaster(msg) {
     <p class="muted small" style="margin:0 0 8px"><b>Reset password</b>: the player makes a new password at their next log-in. <b>Delete account</b>: removed from every PC (its backups stay, so it can be restored). <b>Restore account</b>: brought back from its backups, with its password.</p>
     ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}
     <div class="histwrap mtable"><table class="mastertable"><tbody>${list.map(row).join('') || '<tr><td class="muted">No accounts yet.</td></tr>'}</tbody></table></div>
-    <div class="row" style="justify-content:space-between"><span><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-ws">📅 World Boss schedule</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
+    <div class="row" style="justify-content:space-between"><span class="mbtns"><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-test">🎯 Test fight</button> <button class="btn" data-act="master-ws">📅 World Boss schedule</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
 }
 /** 5.3.1: World Boss schedule in master control: the weekday and hours (PH time) of the Normal and Elite fights.
     A change starts this week if none of this week's fights has started yet, else next week, so no board loses runs. */
@@ -3563,6 +3662,10 @@ function masterAction(a, b) {
         UI.masterChange = false;
         renderMaster();
     }
+    else if (a === 'master-test')
+        renderTestFight();
+    else if (a === 'master-teststart')
+        startTestFight();
     else if (a === 'master-wb')
         renderMasterWb();
     else if (a === 'master-tw')
@@ -3759,7 +3862,8 @@ function frame(now) {
                 if (game.over)
                     break;
             }
-            PROFILE.seconds += raw;
+            if (!game.test)
+                PROFILE.seconds += raw;
         }
         render(ctx, UI);
         tickCash();

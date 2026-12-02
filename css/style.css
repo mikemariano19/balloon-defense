@@ -194,9 +194,6 @@ kbd{background:#2c3550;border-radius:5px;padding:1px 6px;border:1px solid var(--
 /* ability tray (bottom left) */
 #abilWrap{display:flex;align-items:center;gap:8px;flex-shrink:0;min-width:44px}
 #abilWrap.none{visibility:hidden}
-#abilToggle{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9ccfff,#2f6fc9);border:3px solid #10305e;box-shadow:0 3px 0 #10305e;display:flex;align-items:center;justify-content:center}
-#abilToggle span{width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-right:10px solid #fff;transition:transform .15s}
-#abilWrap.closed #abilToggle span{transform:rotate(180deg)}
 #abilities{display:flex;gap:8px;transition:opacity .15s,transform .15s;transform-origin:left center}
 #abilWrap.closed #abilities{opacity:0;transform:scaleX(.6);pointer-events:none}
 .abil{width:52px;height:52px;border-radius:14px;background:rgba(15,20,32,.85);border:2px solid var(--line2);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;transition:transform .08s}
@@ -1167,3 +1164,10 @@ button.cpcard:hover{transform:translateY(-2px);border-color:#ce93d8}
 @keyframes cbfloat{0%{transform:translateY(calc(var(--y) * -.5));opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(calc(var(--y) * .5));opacity:0}}
 @media (prefers-reduced-motion:reduce){.cbfloat{animation:none}}
 .cpcard .cpn{z-index:2}
+
+.tfgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
+.tfgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}
+.tfgrid select,.tfgrid input{width:100%;padding:8px;font-size:15px;box-sizing:border-box}
+.mbtns{display:flex;flex-wrap:wrap;gap:8px}
+.tfgrid label{justify-content:flex-start}.tfgrid select,.tfgrid input{height:40px;margin:0}
+.tfh{margin:4px 0 8px;font-size:15px}.tfgrid.mods{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}

@@ -71,8 +71,12 @@ function saveProfile() { store.set('profile', PROFILE); }
 function levelOf(xp) { let L = 1; while (L < 50 && xp >= xpForLevel(L + 1))
     L++; return L; }
 function playerLevel() { return levelOf(PROFILE.xp); }
-function isUnlocked(type) { return DEV.unlockAll || playerLevel() >= TD[type].unlock; }
+/** A test fight from master control: every tower and tier is open, and nothing is saved (no score, XP, stats or history). */
+function testFight() { return !!(game && game.test); }
+function isUnlocked(type) { return DEV.unlockAll || testFight() || playerLevel() >= TD[type].unlock; }
 function addXP(n) {
+    if (testFight())
+        return;
     const before = playerLevel();
     PROFILE.xp += Math.round(n);
     saveProfile();
@@ -195,7 +199,7 @@ function resetPerks(type) { const p = tprog(type); if (DEV.unlockAll)
     p.perksUA = {};
 else
     p.perks = {}; saveTprog(); }
-function tierUnlocked(type, p, tier) { return tier < 3 || DEV.unlockAll || !!(tprog(type).unl || {})[p + '-' + tier]; }
+function tierUnlocked(type, p, tier) { return tier < 3 || DEV.unlockAll || testFight() || !!(tprog(type).unl || {})[p + '-' + tier]; }
 function unlockProblem(type, p, tier) {
     if (tierUnlocked(type, p, tier))
         return 'unlocked';
@@ -215,7 +219,7 @@ function unlockTier(type, p, tier) {
     return true;
 }
 function addTowerXP(type, n) {
-    if (n <= 0)
+    if (n <= 0 || testFight())
         return;
     const before = towerLevel(type), pr = tprog(type);
     pr.xp += n;
@@ -428,15 +432,25 @@ function createGame(cfg, snap?) {
         cash = Math.round(cash / 2);
     const perks = {};
     for (const t of SHOP)
-        perks[t] = perksFor(t);
+        perks[t] = cfg.test ? testPerks(t, cfg.test.skills) : perksFor(t);
     game = { ...cfg, mode, map, paths, diff, lives: wbBoss ? wbBoss.lives || WB_LIVES : diff.lives, cash, round: 0, inRound: false,
         spawnQ: [], spawned: 0, roundTotal: 0, roundTime: 0, balloons: [], towers: [], projs: [], fx: [], won: false, over: false,
         pops: 0, roundPops: 0, hpMult: 1, popMult: 1, time: 0, clock: 0, autoT: -1, startedAt: Date.now(), leaked: 0, deco: makeDeco(map, paths), saveT: 0,
-        allowed: MODES[mode].towers || SHOP, perks, ua: !!DEV.unlockAll, cleared: [], submitted: false, shake: 0,
+        allowed: MODES[mode].towers || SHOP, perks, ua: !!DEV.unlockAll || !!cfg.test, cleared: [], submitted: false, shake: 0,
         abCd: {}, abMax: {}, // ability cooldowns are shared by every tower of a type (no spamming one ability)
         heroId: null, heroFx: [], heroBuff: { kindle: 0, reload: 0, grove: 0, expose: 0 }, // the hero (heroes.ts)
         wb: wbBoss ? { boss: Object.assign({}, wbBoss), k: cfg.wbWeek === undefined ? -1 : cfg.wbWeek, elite: !!cfg.wbElite, t: 0, summonT: 0, payT: 0, damage: 0,
             tier: 0, tiers: 0, clearT: 0, angry: false, escaped: false, killed: false, ref: null, done: false } : null };
+    if (game.wb && cfg.test) { // starts with tier n coming at once (0 = round 1), with the clock moved on to match
+        const n = cfg.test.tier || 0;
+        game.cash = cfg.test.cash;
+        game.wb.k = -1;
+        Object.assign(game.wb.boss, cfg.test.mods || {}); // this fight only: the saved World Boss setup stays as it is
+        if (n) {
+            game.wb.tier = game.wb.tiers = n - 1;
+            game.wb.t = WB_TIER_ROUNDS[n - 1] * WB_TEST_ROUND_SEC;
+        }
+    }
     if (snap) {
         game.cleared = (snap.cleared || []).slice();
         game.deco = game.deco.filter(o => !game.cleared.includes(o.id));
@@ -477,7 +491,7 @@ function createGame(cfg, snap?) {
             }
         }
     }
-    else {
+    else if (!game.test) {
         PROFILE.games++;
         saveProfile();
     }
@@ -774,8 +788,22 @@ function wbSyncRef(w = game.wb) {
 }
 /** The round the next tier comes on (0 when all five are out). */
 function wbNextTierRound(w = game.wb) { return w.tier < WB_TIERS.length ? WB_TIER_ROUNDS[w.tier] : 0; }
+/** About how long a World Boss round lasts: a test fight that starts late moves the summon clock on by this much a round. */
+const WB_TEST_ROUND_SEC = 25;
+/** Skill points in a test fight: none, or the 20 of a level 20 tower. */
+function testPerks(type, skills) {
+    const out = {};
+    let left = skills ? MAX_TOWER_LEVEL : 0;
+    for (const k of perkList(type)) {
+        out[k.id] = Math.min(k.max, left);
+        left -= out[k.id];
+    }
+    return out;
+}
+/** The round a test fight starts on. */
+function testRound(tier) { return tier ? WB_TIER_ROUNDS[tier - 1] : 1; }
 function wbStart() {
-    game.round = 0;
+    game.round = game.test ? testRound(game.test.tier) - 1 : 0;
     wbNextRound(false);
 }
 /** Starts the next round (after paying for the one just played). Its balloons are added to any still to come. */
@@ -820,7 +848,8 @@ function wbSpawnTier() {
 /** A tier was popped: the next one comes on its round (or now, if that round has passed). Popping tier 5 wins the run. */
 function wbTierPopped(b) {
     const g = game, w = g.wb;
-    PROFILE.bosses++;
+    if (!g.test)
+        PROFILE.bosses++;
     w.tiers++;
     wbSyncRef(w);
     Sound.play('chime');
@@ -928,6 +957,8 @@ function wbPayday() {
 /** Pops become player XP and stats; tower time on the field becomes tower XP. */
 function wbFlushXP() {
     const g = game;
+    if (g.test)
+        return;
     PROFILE.pops += g.roundPops;
     addXP(XP.perRound + g.roundPops / XP.perPops);
     g.roundPops = 0;
@@ -967,7 +998,7 @@ function compareWb(a, b) {
 }
 /** Keeps the best score for the week the run started in. Called every few seconds and at the end. True = new best. */
 function wbRecord(g = game) {
-    if (!g || !g.wb || g.wb.k < 0 || g.ua)
+    if (!g || !g.wb || g.wb.k < 0 || g.ua || g.test)
         return false;
     const now = wbNow(); // only while the event is open (a few seconds' grace for the run that ends at closing time)
     if (now < wbDayStart(g.wb.k, g.wb.elite) || now > wbDayEnd(g.wb.k, g.wb.elite) + WB_ANNOUNCE_MS)
@@ -1315,13 +1346,18 @@ function placeTower(type, x, y) {
     }
     const f = footFor(type, x, y);
     g.cash -= cost;
-    const t = newTower(type, f.x, f.y);
+    const t: any = newTower(type, f.x, f.y);
     t.spent = cost;
     t.fresh = g.inRound ? 0 : cost;
     g.towers.push(t);
+    if (g.test && TD[type].hero) // as if it had been on the field since round 1
+        for (let r = 1; r < Math.max(g.round, testRound(g.test.tier)); r++)
+            t.heroXp = (t.heroXp || 0) + heroRoundXp(r);
     recalcAll();
-    if (!TD[type].hero)
-        PROFILE.built[type] = (PROFILE.built[type] || 0) + 1;
+    if (!TD[type].hero) {
+        if (!g.test)
+            PROFILE.built[type] = (PROFILE.built[type] || 0) + 1;
+    }
     else if (g.inRound)
         g.heroId = type;
     addFx({ k: 'ring', x: f.x, y: f.y, r: 34, col: '#ffffff', life: .35 });
