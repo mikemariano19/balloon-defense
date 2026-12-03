@@ -115,7 +115,7 @@ function cleanAdmin(o) {
     for (const [k, v] of Object.entries(obj(o.resets)))
         if (/^[a-z0-9]{6,20}$/.test(k) && +v > 0)
             resets[k] = +v;
-    return { master: typeof m.h === 'string' && typeof m.s === 'string' ? { s: m.s, h: m.h, at: +m.at || 0 } : null, resets, wb: cleanWbConfig(o.wb), tw: cleanTwConfig(o.tw), ws: cleanWsConfig(o.ws) };
+    return { master: typeof m.h === 'string' && typeof m.s === 'string' ? { s: m.s, h: m.h, at: +m.at || 0 } : null, resets, wb: cleanWbConfig(o.wb), tw: cleanTwConfig(o.tw), ws: cleanWsConfig(o.ws), wp: cleanWpConfig(o.wp) };
 }
 /* ---------- World Boss schedule from master control (5.3.1) ----------
    { at, list: [{ from, n: { d, s, e }, e: { d, s, e } }] }: from event `from` on, Normal (n) and Elite (e) are fought on
@@ -146,6 +146,21 @@ function cleanWsConfig(o) {
 /** The schedule changes in use, oldest first (worldboss.ts wbSched). */
 let WB_SCHED = [];
 function applyWsConfig(cfg = adminData().ws) { WB_SCHED = (cfg && cfg.list) || []; }
+/* ---------- The boss of each week from master control (5.3.1) ----------
+   { at, picks: { 48: 'wbgale', ... } }: the boss of event 48. Weeks without an entry keep their random boss. The map is
+   always the random one. Past weeks stay in the list, so their results keep their boss. The newest save wins. */
+function cleanWpConfig(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o) || !(+o.at > 0))
+        return null;
+    const picks = {};
+    for (const [k, id] of Object.entries(o.picks && typeof o.picks === 'object' ? o.picks : {}))
+        if (/^\d{1,5}$/.test(k) && WB_DEFAULTS.some(b => b.id === id))
+            picks[k] = id;
+    return { at: +o.at, picks };
+}
+/** The picked bosses in use (worldboss.ts wbPick). */
+let WB_PICKS = {};
+function applyWpConfig(cfg = adminData().wp) { WB_PICKS = (cfg && cfg.picks) || {}; }
 /* ---------- World Boss builds from master control (5.1.1) ----------
    { at, bosses: { wbgale: { name, hp, def, cash, lives, count, spd, swarm, str, gold, aura }, ... } }: only the fields that differ from WB_DEFAULTS.
    Kept with the master control data, so every PC on the shared folder fights the same boss. The newest save wins. */
@@ -246,6 +261,7 @@ function saveAdminData(o) {
     applyWbConfig();
     applyTwConfig();
     applyWsConfig();
+    applyWpConfig();
 }
 /** Two copies of the master control data merged: the newer master password, and the latest reset of each profile. */
 function mergeAdmin(a, b) {
@@ -258,7 +274,8 @@ function mergeAdmin(a, b) {
     const wb = !a.wb ? b.wb : !b.wb ? a.wb : (b.wb.at > a.wb.at ? b.wb : a.wb);
     const tw = !a.tw ? b.tw : !b.tw ? a.tw : (b.tw.at > a.tw.at ? b.tw : a.tw);
     const ws = !a.ws ? b.ws : !b.ws ? a.ws : (b.ws.at > a.ws.at ? b.ws : a.ws);
-    return { master, resets, wb, tw, ws };
+    const wp = !a.wp ? b.wp : !b.wp ? a.wp : (b.wp.at > a.wp.at ? b.wp : a.wp);
+    return { master, resets, wb, tw, ws, wp };
 }
 function resetAt(uid) { return +adminData().resets[uid] || 0; }
 /** True when this profile has a password that still counts (set after the last reset from master control). */
@@ -1415,6 +1432,7 @@ function markBackedUp() { PROFILE.backupAt = PROFILE.games; saveProfile(); }
 applyWbConfig();
 applyTwConfig();
 applyWsConfig();
+applyWpConfig();
 /* 5.2.2: 10 Champion card backgrounds. The World Boss Champion picks one in Edit profile (id.cbg); it shows behind
    their player card and their profile card, for as long as they are champion. Each is drawn for any card size
    (W x H) around the avatar at (CX, CY); u keeps the SVG ids apart. */

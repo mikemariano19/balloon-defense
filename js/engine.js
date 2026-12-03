@@ -388,6 +388,11 @@ function footFor(type, x, y) {
     return { c0, r0, n, x: c0 * TILE + n * TILE / 2, y: r0 * TILE + n * TILE / 2 };
 }
 function halfSize(type) { return (TD[type].size || 2) * TILE / 2; }
+/** Does tower `t`'s footprint touch the aura circle of radius R around a Signal Tower or hero `sg`? The tower's edge is enough. */
+function inAura(sg, t, R) {
+    const h = halfSize(t.type);
+    return Math.hypot(Math.max(0, Math.abs(sg.x - t.x) - h), Math.max(0, Math.abs(sg.y - t.y) - h)) <= R;
+}
 /* ---------- Line of sight ---------- */
 const SIGHT_PROJ = { dart: 1, bolt: 1, tack: 1, blade: 1, ball: 1, cannonball: 1, torpedo: 1, arrow: 1, ember: 1 };
 function sightBlocked(s) { return s.mode === 'hitscan' || s.mode === 'chain' || (!s.mode && !!SIGHT_PROJ[s.proj]); }
@@ -1314,7 +1319,7 @@ function recalcAll() {
         if (!TD[t.type].support) {
             let bR = 0, bRate = 0, bD = 0, bP = 0, bC = false, bCd = 0;
             for (const sg of sigs) {
-                if (Math.hypot(sg.x - t.x, sg.y - t.y) > sg.base.aura)
+                if (!inAura(sg, t, sg.base.aura))
                     continue;
                 t.buffed = true;
                 bR = Math.max(bR, sg.base.buffRange);
@@ -1716,7 +1721,7 @@ function useAbility(t) {
             break;
         case 'signal':
             for (const o of g.towers)
-                if (!TD[o.type].support && Math.hypot(o.x - t.x, o.y - t.y) <= t.s.aura) {
+                if (!TD[o.type].support && inAura(t, o, t.s.aura)) {
                     o.boostT = Math.max(o.boostT, (pw === 2 ? 8 : 6) + (t.s.rallyT || 0));
                     o.boostMul = Math.max(o.boostMul, pw === 2 ? 2.5 : 2);
                 }

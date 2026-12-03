@@ -94,3 +94,38 @@ test('World Boss: a tier that is not popped stays out when the next one comes, s
   E.update(0.1);
   assert.ok(g.over && w.escaped && w.escTier === 2, 'tier 2 reached the END: the run is over');
 });
+
+test('Signal Tower: a tower touching the edge of the aura gets the buffs and Rally', () => {
+  const E = loadEngine();
+  E.createGame({ mapIdx: 0, diffKey: 'medium', mode: 'standard' });
+  const g = E.game, sig = E.newTower('signal', 300, 300);
+  sig.lv = [0, 0, 1];
+  const R = 110, h = E.halfSize('dart');
+  const inside = E.newTower('dart', 300 + R - 5, 300), edge = E.newTower('dart', 300 + R + h, 300), out = E.newTower('dart', 300 + R + h + 1, 300);
+  const corner = E.newTower('dart', 300 - R - h + 5, 300 - R - h + 5); // reaches the circle's bounding square, not the circle
+  const all = [inside, edge, out, corner];
+  g.towers.push(sig, ...all);
+  E.recalcAll();
+  assert.deepStrictEqual(all.map(t => t.buffed), [true, true, false, false]);
+  assert.ok(edge.s.rate < out.s.rate, 'the edge tower attacks faster');
+  sig.lv = [0, 0, 3];
+  E.recalcAll();
+  g.inRound = true;
+  E.useAbility(sig);
+  assert.deepStrictEqual(all.map(t => t.boostT > 0), [true, true, false, false], 'Rally reaches the same towers');
+});
+
+test('Boss of the week: a picked boss replaces the random one for that week only, and bad entries are dropped', () => {
+  const E = loadEngine();
+  const auto = E.wbAutoPick(48), next = E.wbPick(49).combo, other = E.WB_BOSSES.find(b => b.id !== auto.boss.id).id;
+  E.saveAdminData({ master: null, resets: {}, wp: { at: 5, picks: { 48: other, 50: 'nope', x: other } } });
+  assert.deepStrictEqual([E.wbPick(48).boss.id, E.wbPick(48).map.id], [other, auto.map.id], 'the boss changes, the map stays');
+  assert.strictEqual(E.wbPick(49).combo, next, 'other weeks are not touched');
+  assert.deepStrictEqual(Object.keys(E.adminData().wp.picks), ['48']);
+  const b = { wp: { at: 9, picks: {} } };
+  assert.strictEqual(E.mergeAdmin(E.adminData(), b).wp.at, 9, 'the newest save wins');
+  assert.strictEqual(E.mergeAdmin(b, E.adminData()).wp.at, 9);
+  assert.strictEqual(E.mergeAdmin(E.adminData(), {}).wp.at, 5, 'saving something else keeps the picks');
+  E.saveAdminData(E.mergeAdmin(E.adminData(), b));
+  assert.strictEqual(E.wbPick(48).combo, auto.combo, 'back to random');
+});

@@ -58,7 +58,7 @@ const Share = {
     lastSync: 0,
     wrote: false,
     chain: Promise.resolve(),
-    supported() { return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined'; },
+    supported() { return !(typeof noSharedFolder === 'function' && noSharedFolder()) && typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined'; },
     connected() { return this.state === 'on' || this.state === 'syncing'; },
     /** At start-up: reuse the folder picked last time if the browser still allows it. */
     async init() {
@@ -138,8 +138,61 @@ const Share = {
     sync() {
         if (!this.handle)
             return Promise.resolve();
-        this.chain = this.chain.then(() => this.syncWith(this.handle)).catch(() => { });
+        this.chain = this.chain.then(() => withTimeout(this.syncWith(this.handle), SYNC_TIMEOUT_MS)).catch(() => {
+            // the network drive hung: give up on this sync (a late answer is ignored) so the next ones aren't stuck behind it
+            this.syncId++;
+            this.state = 'error';
+            this.error = 'the folder is not answering';
+            notifyShare();
+        });
         return this.chain;
+    },
+    /* ----- Reconnecting by itself (5.3.1) -----
+       After an error (network drop, sleep, drive not ready) the folder is tried again after 3 s, then 6, 12, ... up to
+       60 s. Only a light check runs until it answers; then a full sync. A folder that lost its permission comes back too
+       once the browser allows it again, but only a click ("Reconnect") can ask for that. */
+    syncId: 0,
+    retryAt: 0,
+    retryWait: 0,
+    retrying: false,
+    /** Tries the folder again if it is down and it is time. True when it is connected again. */
+    async retry(now = Date.now(), force = false) {
+        if (this.connected()) {
+            this.retryWait = 0;
+            this.retryAt = 0;
+            return false;
+        }
+        if (!this.handle || this.retrying || (this.state !== 'error' && this.state !== 'paused') || (!force && now < this.retryAt))
+            return false;
+        this.retrying = true;
+        this.retryWait = Math.min(60000, this.retryWait ? this.retryWait * 2 : 3000);
+        this.retryAt = now + this.retryWait;
+        try {
+            const h = this.handle, p = h.queryPermission ? await withTimeout(h.queryPermission({ mode: 'readwrite' }), 15000) : 'granted';
+            if (p !== 'granted') {
+                if (this.state !== 'paused') {
+                    this.state = 'paused';
+                    notifyShare();
+                }
+                return false;
+            }
+            await withTimeout(h.getDirectoryHandle(SHARE_DIR, { create: true }), 15000);
+            if (h !== this.handle || this.connected())
+                return false;
+            await this.sync();
+            if (!this.connected())
+                return false;
+            this.retryWait = 0;
+            this.retryAt = 0;
+            await withTimeout(this.pulse(), 15000); // what was saved while disconnected is in the folder now
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
+        finally {
+            this.retrying = false;
+        }
     },
     /** After something that matters (a game, a login, a profile change): sync now, then tell the other PCs. */
     syncSoon() {
@@ -169,8 +222,9 @@ const Share = {
             return false;
         this.watching = true;
         try {
-            const dir = await root.getDirectoryHandle(SHARE_DIR, { create: true });
-            const o = JSON.parse(await (await (await dir.getFileHandle(PULSE_FILE)).getFile()).text()), at = +o.at || 0;
+            const dir = await withTimeout(root.getDirectoryHandle(SHARE_DIR, { create: true }), 15000);
+            const read = async () => JSON.parse(await (await (await dir.getFileHandle(PULSE_FILE)).getFile()).text());
+            const o = await withTimeout(read(), 15000), at = +o.at || 0;
             if (at <= this.pulseAt)
                 return false;
             this.pulseAt = at;
@@ -188,7 +242,11 @@ const Share = {
     },
     /** Set when the active player's save was replaced by a newer copy from another PC: the page must reload. */
     reload: false,
+    /** Saves in a row that failed although this folder could be written before: a file in use for a moment isn't a lost folder. */
+    writeFails: 0,
+    wroteOk: null,
     async syncWith(root) {
+        const id = ++this.syncId;
         this.state = 'syncing';
         notifyShare();
         try {
@@ -197,7 +255,7 @@ const Share = {
             this.wrote = true; // permission was fine; a failure from here on means the folder can't be written
             // 1. read every player file (including copies of this PC's players written by other PCs)
             const found = new Map();
-            for await (const [name, fh] of dir.entries()) {
+            for (const [name, fh] of await listDir(dir)) {
                 const m = SHARE_FILE.exec(name);
                 if (!m || fh.kind !== 'file')
                     continue;
@@ -211,6 +269,8 @@ const Share = {
                 }
                 catch (e) { } // a half-written or damaged file: skip it this time
             }
+            if (id !== this.syncId)
+                return; // timed out meanwhile: a newer sync does this
             // 2. bring this PC's copies up to date, then write the ones that are newer here
             const locals = localPlayers().map(pl => ({ pl, key: pl.key, uid: pl.id.uid, me: pl.me, slot: readSlot(pl.key) }));
             const canReload = typeof shareCanReload === 'function' ? shareCanReload() : false;
@@ -241,15 +301,30 @@ const Share = {
                 this.reload = true;
             for (const x of localPlayers())
                 if (plan.writes.includes(x.id.uid))
-                    await writeText(dir, 'p-' + x.id.uid + '.json', JSON.stringify(shareFileData(x, readSlot(x.key), x.me && !this.reload && loggedIn())));
+                    try {
+                        await writeText(dir, 'p-' + x.id.uid + '.json', JSON.stringify(shareFileData(x, readSlot(x.key), x.me && !this.reload && loggedIn())));
+                        this.writeFails = 0;
+                        this.wroteOk = root;
+                    }
+                    catch (e) { // another PC or a virus scanner has the file open: the next sync writes it
+                        if (this.wroteOk !== root || ++this.writeFails >= 3)
+                            throw e;
+                    }
             saveSharedCache([...found.values()]);
             await this.readAdmin(root);
-            await this.readEvents(root);
+            try {
+                await this.readEvents(root);
+            }
+            catch (e) { } // notifications only: never a reason to disconnect
+            if (id !== this.syncId)
+                return;
             this.state = 'on';
             this.error = '';
             this.lastSync = Date.now();
         }
         catch (e) {
+            if (id !== this.syncId)
+                return;
             const name = e && e.name;
             this.state = name === 'NotAllowedError' && !this.wrote ? 'paused' : 'error';
             this.error = name === 'NoModificationAllowedError' || name === 'InvalidModificationError' || (name === 'NotAllowedError' && this.wrote)
@@ -387,7 +462,7 @@ const Share = {
     pushActive() {
         if (!this.connected())
             return Promise.resolve();
-        this.chain = this.chain.then(async () => {
+        this.chain = this.chain.then(() => withTimeout((async () => {
             const me = localPlayers().find(p => p.me);
             if (!me || !activePlayable())
                 return;
@@ -413,7 +488,7 @@ const Share = {
             const pl = localPlayers().find(p => p.me);
             await writeText(dir, name, JSON.stringify(shareFileData(pl, readSlot(pl.key), true)));
             await this.pulse();
-        }).catch(() => { });
+        })(), SYNC_TIMEOUT_MS)).catch(() => { });
         return this.chain;
     },
     /* ----- Automatic backups -----
@@ -666,8 +741,39 @@ function onStoreChange(k) {
     clearTimeout(PUSH_T);
     PUSH_T = setTimeout(() => Share.pushActive(), 1500);
 }
+/** Writes a file. Tries 3 times: on a shared drive another PC may be reading or writing it just now. */
 async function writeText(dir, name, text) {
-    const fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
-    await w.write(text);
-    await w.close();
+    for (let i = 1;; i++)
+        try {
+            const fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
+            await w.write(text);
+            await w.close();
+            return;
+        }
+        catch (e) {
+            if (i >= 3)
+                throw e;
+            await new Promise(r => setTimeout(r, 150 * i));
+        }
+}
+/** Everything in a folder as [name, handle]. Listed again once when a file went away halfway. */
+async function listDir(dir) {
+    for (let i = 1;; i++)
+        try {
+            const out = [];
+            for await (const x of dir.entries())
+                out.push(x);
+            return out;
+        }
+        catch (e) {
+            if (i >= 2)
+                throw e;
+        }
+}
+/** A sync that takes longer than this is given up (a hung network drive never answers). */
+const SYNC_TIMEOUT_MS = 90000;
+/** The promise, or a rejection when it takes longer than `ms`. */
+function withTimeout(p, ms) {
+    let t;
+    return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('timed out')), ms); })]).finally(() => clearTimeout(t));
 }

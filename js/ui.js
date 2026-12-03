@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 const UI = { shop: null, selected: null, selScenery: null, hoverTower: null, hoverScenery: null, previewRange: 0,
-    mouse: { x: 0, y: 0, in: false }, speed: 1, paused: false, tier: 'beginner', menuMap: 0, menuDiff: 'medium', menuMode: 'standard',
+    mouse: { x: 0, y: 0, in: false }, touch: false, armed: null, speed: 1, paused: false, tier: 'beginner', menuMap: 0, menuDiff: 'medium', menuMode: 'standard',
     modal: null, sellTarget: null, treeType: 'dart', treeSel: [0, 0], treeKind: 'towers', heroType: 'fern', heroLv: 10, showInfo: false, cashShown: 0, draft: null, prevScreen: 'menu',
     aim: null }; // the hero ability slot waiting for a click on the map
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -675,7 +675,12 @@ function buildShop() {
         const lock = !isUnlocked(type) ? `Lv ${d.unlock}` : !game.allowed.includes(type) ? 'Mode' : TD[type].water && !hasWater(game.map) ? 'No water' : '';
         b.insertAdjacentHTML('beforeend', `<span class="pr">${lock ? '<img src="assets/ui/lock.svg" alt="">' + lock : money(price(d.cost, type))}</span>`);
         b.addEventListener('click', () => pickShop(type));
-        b.addEventListener('mouseenter', () => { showTip(type, b); $('hoverName').textContent = d.name; });
+        b.addEventListener('mouseenter', () => {
+            if (UI.touch)
+                return;
+            showTip(type, b);
+            $('hoverName').textContent = d.name;
+        });
         b.addEventListener('mouseleave', () => { hideTip(); $('hoverName').textContent = UI.shop ? TD[UI.shop].name : 'Towers'; });
         el.appendChild(b);
     });
@@ -699,7 +704,12 @@ function buildHeroShop() {
         b.appendChild(iconCanvas(type, 50));
         b.insertAdjacentHTML('beforeend', `<span class="pr">${placed ? 'On field' : money(cost)}</span>`);
         b.addEventListener('click', () => pickShop(type));
-        b.addEventListener('mouseenter', () => { showTip(type, b); $('hoverName').textContent = TD[type].name; });
+        b.addEventListener('mouseenter', () => {
+            if (UI.touch)
+                return;
+            showTip(type, b);
+            $('hoverName').textContent = TD[type].name;
+        });
         b.addEventListener('mouseleave', () => { hideTip(); $('hoverName').textContent = UI.shop ? TD[UI.shop].name : 'Towers'; });
         el.appendChild(b);
     });
@@ -723,7 +733,7 @@ function heroAbilityKey(i) {
             pickShop(null);
         UI.aim = cancel ? null : i;
         if (!cancel)
-            toast(ab.name + ': click the map to aim (Esc cancels)', undefined, 2000);
+            toast(ab.name + (UI.touch ? ': drag on the map and let go to aim' : ': click the map to aim (Esc cancels)'), undefined, 2000);
     }
     else
         useHeroAbility(i);
@@ -760,6 +770,8 @@ function pickShop(type) {
     }
     UI.shop = UI.shop === type ? null : type;
     UI.aim = null;
+    if (UI.shop && UI.touch) // a finger: the tower waits in the middle of the map, to drag into place
+        Object.assign(UI.mouse, { x: W / 2, y: H / 2, in: true });
     if (UI.shop) {
         UI.selected = null;
         UI.selScenery = null;
@@ -768,6 +780,7 @@ function pickShop(type) {
     document.querySelectorAll('.shopbtn').forEach((b) => b.classList.toggle('sel', b.dataset.type === UI.shop));
     showInfo(UI.shop);
     $('hoverName').textContent = UI.shop ? TD[UI.shop].name : 'Towers';
+    movePlaceBar();
 }
 /* ---------- Selected tower panel (slides in over the map) ---------- */
 function upCard(t, p) {
@@ -797,6 +810,7 @@ function upCard(t, p) {
 function renderPanel() {
     const el = $('panel'), t = UI.selected, o = UI.selScenery;
     UI.previewRange = 0;
+    UI.armed = null;
     if (!t && !o) {
         el.classList.remove('on');
         el.innerHTML = '';
@@ -837,7 +851,7 @@ function renderPanel() {
         ${lv ? `<div class="ucard owned">${upIcon(t.type, p, lv - 1, 'owned', 30)}<span><b>${esc(d.paths[p][lv - 1].n)}</b><small>OWNED</small></span></div>` : '<div class="ucard none"><small>Path ' + (p + 1) + ' <kbd>' + PATH_KEYS[p] + '</kbd></small></div>'}
         ${upCard(t, p)}</div>`;
     }
-    h += `<div class="udesc" id="uDesc">Hover an upgrade to see what it does.</div>`;
+    h += `<div class="udesc" id="uDesc">${upHint()}</div>`;
     h += `<div class="tpbot"><span class="sellval"><img src="assets/ui/coin.svg" alt=""><span id="tpSell">${money(sellValue(t))}</span></span><button class="btn danger" data-act="sell">Sell <kbd>Del</kbd></button></div>`;
     if (t.fresh > 0)
         h += `<div class="refund">Full refund on anything bought since the last round started.</div>`;
@@ -897,6 +911,16 @@ $('panel').addEventListener('click', (e) => {
     }
     if (!UI.selected)
         return;
+    if (UI.touch && (b.dataset.up !== undefined || b.dataset.unlock !== undefined)) { // a finger can't hover: the first tap explains, the second buys
+        const buy = b.dataset.up !== undefined, key = (buy ? 'u' + b.dataset.up : 'x' + b.dataset.unlock);
+        if (UI.armed !== key) {
+            UI.armed = key;
+            $('panel').querySelectorAll('.ucard').forEach(x => x.classList.toggle('arm', x === b));
+            UI.previewRange = +b.dataset.range;
+            $('uDesc').textContent = b.dataset.desc + '. Tap again to ' + (buy ? 'buy.' : 'unlock.');
+            return;
+        }
+    }
     if (b.dataset.up !== undefined) {
         if (upgrade(UI.selected, +b.dataset.up))
             renderPanel();
@@ -934,7 +958,7 @@ $('panel').addEventListener('mouseover', (e) => {
     UI.previewRange = b ? +b.dataset.range : 0;
     const dsc = e.target.closest('[data-desc]'), box = $('uDesc');
     if (box)
-        box.textContent = dsc ? dsc.dataset.desc : 'Hover an upgrade to see what it does.';
+        box.textContent = dsc ? dsc.dataset.desc : upHint();
 });
 $('panel').addEventListener('mouseleave', () => { UI.previewRange = 0; });
 setInterval(() => {
@@ -973,18 +997,32 @@ function towerAt(x, y) { return game.towers.find(t => { const h = halfSize(t.typ
 function sceneryAt(x, y) { return game.deco.find(o => o.tall && Math.hypot(o.x - x, o.y - y) < o.r * 0.8 + 3) || null; }
 cv.addEventListener('pointermove', (e) => {
     const p = canvasPos(e);
+    if (e.pointerType === 'touch') {
+        touchMove(e, p);
+        return;
+    }
     Object.assign(UI.mouse, p, { in: true });
     UI.hoverTower = game && !UI.shop ? towerAt(p.x, p.y) : null;
     UI.hoverScenery = game && !UI.shop && !UI.hoverTower ? sceneryAt(p.x, p.y) : null;
     cv.classList.toggle('pointer', !!UI.hoverTower || !!UI.hoverScenery);
 });
-cv.addEventListener('pointerleave', () => { UI.mouse.in = false; UI.hoverTower = null; UI.hoverScenery = null; });
+cv.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'touch')
+        return;
+    UI.mouse.in = false;
+    UI.hoverTower = null;
+    UI.hoverScenery = null;
+});
 cv.addEventListener('pointerdown', (e) => {
     if (!game || game.over || UI.modal)
         return;
     if (e.button === 2)
         return;
     const p = canvasPos(e);
+    if (e.pointerType === 'touch' && (UI.shop || UI.aim != null)) {
+        touchDown(e, p);
+        return;
+    }
     Object.assign(UI.mouse, p, { in: true });
     if (UI.aim != null) { // aiming a hero ability
         useHeroAbility(UI.aim, p.x, p.y);
@@ -1008,7 +1046,131 @@ cv.addEventListener('pointerdown', (e) => {
     UI.selScenery = UI.selected ? null : sceneryAt(p.x, p.y);
     renderPanel();
 });
-cv.addEventListener('contextmenu', (e) => { e.preventDefault(); UI.aim = null; pickShop(null); UI.selected = null; UI.selScenery = null; renderPanel(); });
+cv.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (UI.touch)
+        return;
+    UI.aim = null;
+    pickShop(null);
+    UI.selected = null;
+    UI.selScenery = null;
+    renderPanel();
+});
+/* ---------- Touch (5.4) ----------
+   Placing: the tower is dragged (it moves with the finger, not under it) or tapped into place, then ✓ builds it and ✕ cancels.
+   Aiming an ability: drag, let go to fire. Holding a tower button shows its description. */
+function upHint() { return UI.touch ? 'Tap an upgrade to see what it does, tap it again to buy.' : 'Hover an upgrade to see what it does.'; }
+document.addEventListener('pointerdown', (e) => {
+    UI.touch = e.pointerType === 'touch';
+    document.body.classList.toggle('touch', UI.touch);
+    if (!UI.touch)
+        movePlaceBar();
+}, true);
+// no browser gestures on the map: a fast drag counts as a fling, and Chrome then swallows the next tap (the ✓)
+cv.addEventListener('touchstart', (e) => {
+    if (e.cancelable)
+        e.preventDefault();
+}, { passive: false });
+let touchDrag = null;
+function touchDown(e, p) {
+    if (!e.isPrimary)
+        return;
+    touchDrag = { id: e.pointerId, px: e.clientX, py: e.clientY, x: p.x, y: p.y, mx: UI.mouse.x, my: UI.mouse.y, moved: false };
+    if (UI.aim != null)
+        Object.assign(UI.mouse, p, { in: true });
+}
+function touchMove(e, p) {
+    const d = touchDrag;
+    if (!d || e.pointerId !== d.id || (!d.moved && Math.hypot(e.clientX - d.px, e.clientY - d.py) < 6))
+        return;
+    d.moved = true;
+    if (UI.aim != null)
+        Object.assign(UI.mouse, p, { in: true });
+    else if (UI.shop) {
+        Object.assign(UI.mouse, { x: clamp(d.mx + p.x - d.x, 0, W), y: clamp(d.my + p.y - d.y, 0, H), in: true });
+        movePlaceBar();
+    }
+}
+cv.addEventListener('pointerup', (e) => {
+    const d = touchDrag;
+    if (!d || e.pointerId !== d.id)
+        return;
+    touchDrag = null;
+    if (!game || game.over || UI.modal)
+        return;
+    const q = canvasPos(e), p = { x: clamp(q.x, 0, W), y: clamp(q.y, 0, H) };
+    if (UI.aim != null) {
+        useHeroAbility(UI.aim, p.x, p.y);
+        UI.aim = null;
+        UI.mouse.in = false;
+        refreshHUD();
+    }
+    else if (UI.shop && !d.moved) {
+        Object.assign(UI.mouse, p, { in: true });
+        movePlaceBar();
+    }
+});
+cv.addEventListener('pointercancel', () => { touchDrag = null; });
+/** The ✓ / ✕ buttons under the tower being placed by touch (above it near the bottom of the map). */
+function movePlaceBar() {
+    const el = $('placeBar'), on = !!(game && UI.shop && UI.touch && UI.mouse.in);
+    el.classList.toggle('on', on);
+    if (!on)
+        return;
+    const f = footFor(UI.shop, UI.mouse.x, UI.mouse.y), k = cv.clientWidth / W, bw = el.offsetWidth, bh = el.offsetHeight, half = f.n * TILE / 2 * k + 8;
+    const below = f.y * k + half, top = below + bh <= cv.clientHeight ? below : f.y * k - half - bh;
+    el.style.left = clamp(f.x * k - bw / 2, 2, Math.max(2, cv.clientWidth - bw - 2)) + 'px';
+    el.style.top = clamp(top, 2, Math.max(2, cv.clientHeight - bh - 2)) + 'px';
+    $('placeOk').disabled = !!(shopProblem(UI.shop) || spotProblem(UI.shop, UI.mouse.x, UI.mouse.y));
+}
+setInterval(() => {
+    if (inGame())
+        movePlaceBar();
+}, 250); // cash comes in while a tower waits
+$('placeNo').addEventListener('click', () => pickShop(null));
+$('placeOk').addEventListener('click', () => {
+    if (!game || game.over || UI.modal || !UI.shop)
+        return;
+    const t = placeTower(UI.shop, UI.mouse.x, UI.mouse.y);
+    if (t) {
+        pickShop(null);
+        UI.mouse.in = false;
+        UI.selected = t;
+        if (TD[t.type].hero)
+            buildShop();
+        renderPanel();
+    }
+    refreshHUD(true);
+});
+let tipTimer = 0, tipHeld = false;
+$('side').addEventListener('pointerdown', (e) => {
+    tipHeld = false;
+    clearTimeout(tipTimer);
+    const b = e.target.closest('.shopbtn');
+    if (e.pointerType === 'touch' && b)
+        tipTimer = setTimeout(() => { tipHeld = true; showTip(b.dataset.type, b); }, 400);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('side').addEventListener(ev, (e) => {
+    if (e.pointerType === 'touch') {
+        clearTimeout(tipTimer);
+        hideTip();
+    }
+}));
+$('side').addEventListener('click', (e) => {
+    if (tipHeld) { // the finger was held to read: don't pick the tower
+        tipHeld = false;
+        e.stopPropagation();
+    }
+}, true);
+$('game').addEventListener('contextmenu', (e) => {
+    if (UI.touch)
+        e.preventDefault();
+});
+// landscape only on phones and tablets: turned upright, the game waits behind the rotate screen
+matchMedia('(orientation: portrait)').addEventListener('change', (e) => {
+    if (e.matches && isHandheld() && inGame())
+        pause();
+});
 /* ---------- Buttons & keys ---------- */
 function cycleSpeed() { UI.speed = UI.speed % 3 + 1; }
 function roundButton() {
@@ -1372,6 +1534,10 @@ $('modal').addEventListener('click', (e) => {
         saveSettings();
         b.classList.toggle('on', SETTINGS.effects === 'high');
     }
+    else if (a === 'view') {
+        setView(b.dataset.v);
+        b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    }
     else if (a === 'scale') {
         SETTINGS.uiScale = +b.dataset.v;
         saveSettings();
@@ -1439,6 +1605,8 @@ function openSettings(focus) {
     ${row('effects', 'High-quality effects', 'Off = Low effects: no particles, screen shake or scorch marks, for slower PCs', SETTINGS.effects === 'high', 'fx')}
     ${row('shake', 'Screen shake', 'Big explosions shake the field slightly', SETTINGS.shake)}
     ${row('cbMarks', 'Colour-blind markers', 'A small letter on each balloon layer (R, B, G, Y, P…)', SETTINGS.cbMarks)}
+    <div class="setting"><div><b>View</b><span>${deviceKind() === 'pc' ? 'Auto changes to the mobile view in a small window' : (deviceKind() === 'phone' ? 'Phone' : 'Tablet') + ' detected'}. Only for this device</span></div><div class="seg small">${[['auto', 'Auto'], ['phone', 'Mobile'], ['tablet', 'Tablet'], ['pc', 'Computer']].map(([v, n]) => `<button data-act="view" data-v="${v}" class="${VIEW_PICK === v ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    ${installHelp() ? `<div class="setting"><div><b>Install the app</b><span>${installHelp()}</span></div></div>` : ''}
     <div class="setting"><div><b>Interface size</b><span>Scales the tower column, panels and menus</span></div><div class="seg small">${[90, 100, 110, 125].map(v => `<button data-act="scale" data-v="${v}" class="${SETTINGS.uiScale === v ? 'on' : ''}">${v}%</button>`).join('')}</div></div>
     ${row('confirmSell', 'Confirm before selling', 'Ask before selling a tower', SETTINGS.confirmSell)}
     ${row('notify', 'Other players\' results', 'A notification when another player wins or loses a game (shared folder)', SETTINGS.notify !== false)}
@@ -1863,7 +2031,7 @@ function openLogin(note) {
         return;
     syncLock();
     const conn = Share.connected() ? '' : Share.state === 'paused' ? '<div class="authwarn"><span>Reconnect the shared folder to see every player.</span><button class="btn small" data-act="share-resume">Reconnect</button></div>'
-        : Share.state === 'unsupported' ? '' : '<div class="authwarn"><span>Connect the shared folder to see players from other PCs.</span><button class="btn small" data-act="share-connect">Connect</button></div>';
+        : Share.state === 'unsupported' ? '' : Share.state === 'error' ? '<div class="authwarn"><span>The shared folder isn\'t available. Trying again by itself.</span><button class="btn small" data-act="share-sync">Try now</button></div>' : '<div class="authwarn"><span>Connect the shared folder to see players from other PCs.</span><button class="btn small" data-act="share-connect">Connect</button></div>';
     const q = UI.loginQuery || '';
     openModal('login', authPage('login', `<h2>Welcome back</h2>
     <p class="authsub">Pick your profile, then type your password.</p>
@@ -2732,21 +2900,23 @@ function ago(t) {
 }
 function shareStatusText() {
     const st = Share.state, f = esc(Share.folder || 'the folder');
+    if (st === 'unsupported' && noSharedFolder())
+        return 'Your progress is kept on this phone or tablet. The shared folder (other players, chat) works on computers only.';
     if (st === 'unsupported')
         return '<b class="warn">This browser can\'t use a shared folder.</b> Open the game in Microsoft Edge or Google Chrome.';
     if (st === 'off')
         return 'Not connected. To see players from other PCs, connect every PC to the <b>same folder</b> on a shared network drive (the game\'s own folder works). Each player is one small file in it. Nothing is installed and nothing leaves your network.'
             + (gameFolder().path ? '<br>This game was opened from <code>' + esc(gameFolder().path) + '</code>.' : '');
     if (st === 'paused')
-        return 'Using <b>' + f + '</b>, but the browser asks for permission again after a restart. Click <b>Reconnect</b>.';
+        return 'Using <b>' + f + '</b>, but the browser asks for permission again after a restart. Click <b>Reconnect</b>, then <b>Allow on every visit</b> if the browser offers it, so it stops asking.';
     if (st === 'error')
-        return '<b class="warn">Can\'t use ' + f + ':</b> ' + esc(Share.error) + '. Is the network drive available?';
+        return '<b class="warn">Can\'t use ' + f + ':</b> ' + esc(Share.error) + '. Is the network drive available? Trying again by itself.';
     return (st === 'syncing' ? 'Syncing with <b>' : '<b class="okc">Connected</b> to <b>') + f + '</b>' + (Share.lastSync ? ' · synced ' + ago(Share.lastSync) : '') + ' · players from other PCs: ' + sharedCache().players.length;
 }
 function shareButtonsHTML(inSettings) {
     const st = Share.state;
     if (st === 'unsupported')
-        return inSettings ? '' : '<span class="sharechip off" title="Open the game in Edge or Chrome to share players between PCs">This browser can\'t share between PCs</span>';
+        return inSettings || noSharedFolder() ? '' : '<span class="sharechip off" title="Open the game in Edge or Chrome to share players between PCs">This browser can\'t share between PCs</span>';
     if (st === 'off')
         return `<button class="btn ${inSettings ? 'primary' : 'small'}" data-act="share-connect" title="See players from other PCs through a shared folder">Connect shared folder</button>`;
     if (st === 'paused')
@@ -2837,9 +3007,17 @@ $('shareBox').addEventListener('click', (e) => {
 });
 // every 30 s: write this PC's players (the active one also says "in use here"), read everyone else's, and new game results
 setInterval(() => {
-    if (Share.connected())
+    if (Share.state === 'on')
         Share.sync();
 }, 30000);
+// 5.3.1: while the folder is down, try it again (Share.retry spaces the tries); at once when the PC is back online or the tab is looked at
+setInterval(() => Share.retry(), 1000);
+const retryShareNow = () => {
+    if (document.visibilityState !== 'hidden')
+        Share.retry(Date.now(), true);
+};
+window.addEventListener('online', retryShareNow);
+document.addEventListener('visibilitychange', retryShareNow);
 // 5.2.1: every 4 s, read only the shared folder's "something changed" marker; sync at once when another PC touched it
 setInterval(() => {
     if (Share.connected())
@@ -2950,7 +3128,7 @@ function wbInfoHTML() {
     return `<div class="wbinfo-now">${wbImg(p.boss.id, 'wbart mid')}<div><b>${mode ? 'Now (' + (mode === 'elite' ? 'Elite' : 'Normal') + ')' : 'Next (' + (nx.elite ? 'Elite' : 'Normal') + ')'}: ${esc(p.boss.name)} on ${esc(p.map.name)}</b>
       <span class="muted">${esc(p.boss.build)} · ${mode ? 'open now, ends ' + new Date(wbOpenEnd()).toLocaleString(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + ' (your time) · ' + wbLeft(wbOpenEnd()) + ' left' : 'opens ' + wbOpensTxt() + ' (your time) · in ' + wbLeft(nx.at)}</span></div></div>
     <ul>
-      <li>Once a week, everyone fights the same <b>World Boss</b> on the same map. The boss and the map are picked at random each week, never the same pair twice in a row.</li>
+      <li>Once a week, everyone fights the same <b>World Boss</b> on the same map. They change every week.</li>
       <li>It is fought twice (Philippine time): <b>Normal on ${esc(wbDayTxt(wbSchedWeek(), false))}</b> and <b>Elite on ${esc(wbDayTxt(wbSchedWeek(), true))}</b>. Each day has its own Top 5 board. A run still going at closing time ends, and its damage counts.</li>
       <li>On <b>${esc(wbAnnounceTxt())}</b> (PH time) the <b>World Boss Champion</b> is announced to every player, even in the middle of a game (it pauses): #1 on the Elite board (or on the Normal board if nobody played Elite). Everyone also gets a notification with the top 3.</li>
       <li>You start with the boss's lives (<b>${p.boss.lives.toLocaleString()}</b> this week) and its start money. Press <b>PLAY</b> to start round 1.</li>
@@ -3471,7 +3649,7 @@ function renderMaster(msg) {
     <p class="muted small" style="margin:0 0 8px"><b>Reset password</b>: the player makes a new password at their next log-in. <b>Delete account</b>: removed from every PC (its backups stay, so it can be restored). <b>Restore account</b>: brought back from its backups, with its password.</p>
     ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}
     <div class="histwrap mtable"><table class="mastertable"><tbody>${list.map(row).join('') || '<tr><td class="muted">No accounts yet.</td></tr>'}</tbody></table></div>
-    <div class="row" style="justify-content:space-between"><span class="mbtns"><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-test">🎯 Test fight</button> <button class="btn" data-act="master-ws">📅 World Boss schedule</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
+    <div class="row" style="justify-content:space-between"><span class="mbtns"><button class="btn" data-act="master-changepw">Change master password</button> <button class="btn" data-act="master-wb">⚔ World Boss setup</button> <button class="btn" data-act="master-test">🎯 Test fight</button> <button class="btn" data-act="master-ws">📅 World Boss schedule</button> <button class="btn" data-act="master-wp">👹 Boss of the week</button> <button class="btn" data-act="master-tw">🗼 Tower setup</button></span><button class="btn primary" data-act="master-close">Done</button></div>`, 'wide');
 }
 /** 5.3.1: World Boss schedule in master control: the weekday and hours (PH time) of the Normal and Elite fights.
     A change starts this week if none of this week's fights has started yet, else next week, so no board loses runs. */
@@ -3539,6 +3717,39 @@ function saveMasterWs(sched) {
     const when = from === k ? 'this week.' : startedOld ? 'next week (a fight of this week has already started).'
         : 'next week (the new ' + (sched.n.d === sched.e.d ? 'day' : 'days') + ' for this week ' + (sched.n.d === sched.e.d ? 'has' : 'have') + ' already passed).';
     return Share.saveAdmin({ master: null, resets: {}, ws: { at: Date.now(), list: next } }).then(() => when);
+}
+/** 5.3.1: the boss of each week in master control: this week and the next 7. A week is locked once its first fight has started. */
+const WP_WEEKS = 8;
+function wpLocked(k) { return wbNow() >= wbFirstStart(k); }
+function renderMasterWp(msg) {
+    const k0 = wbWeek(), cfg = adminData().wp;
+    const row = (k) => {
+        const p = wbPick(k), locked = wpLocked(k), when = k === k0 ? 'This week' : k === k0 + 1 ? 'Next week' : 'In ' + (k - k0) + ' weeks';
+        return `<tr${k === k0 ? ' class="now"' : ''}><td class="l"><b>${when}</b><small class="muted">${esc(wsWeekTxt(k))}</small></td>
+        <td data-label="Boss"><select data-wp="${k}" aria-label="${when}: boss"${locked ? ' disabled' : ''}><option value="">Random (${esc(wbAutoPick(k).boss.name)})</option>${WB_BOSSES.map(b => `<option value="${b.id}"${WB_PICKS[k] === b.id ? ' selected' : ''}>${esc(b.name)} · ${esc(b.build)}</option>`).join('')}</select>${locked ? '<small class="muted">Locked: a fight of this week has already started</small>' : ''}</td>
+        <td data-label="Map">${esc(p.map.name)}</td></tr>`;
+    };
+    openModal('master', `<div class="cardhead"><h2>Boss of the week</h2><button class="iconbtn x" data-act="master-back"><img src="assets/ui/close.svg" alt="Close"></button></div>
+    <p class="muted small" style="margin:0 0 8px">Pick the World Boss of each week, for both its Normal and Elite fights. <b>Random</b> keeps the boss the game picks by itself. The map stays the random one. A week can't be changed once its first fight has started. Every PC on the shared folder gets it.${cfg ? ' Last saved ' + agoShort(cfg.at) + '.' : ''}</p>
+    ${Share.connected() ? '' : '<div class="warnline">The shared folder isn\'t connected: these bosses are only kept on this PC.</div>'}
+    ${msg ? `<div class="mmsg" role="status" data-live="${esc(msg)}"></div>` : ''}<div class="err" id="wpErr" role="alert"></div>
+    <div class="histwrap"><table class="wbtable wbsetup wssetup"><thead><tr><th class="l">Week</th><th>Boss</th><th>Map</th></tr></thead>
+    <tbody>${Array.from({ length: WP_WEEKS }, (_, i) => row(k0 + i)).join('')}</tbody></table></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn" data-act="master-back">Back</button> <button class="btn primary" data-act="master-wpsave">Save</button></div>`, 'wide');
+}
+/** The picks on the form over the saved ones. Weeks that have started (even while the form was open) keep theirs. */
+function readMasterWp() {
+    const old = adminData().wp, picks = Object.assign({}, old && old.picks);
+    document.querySelectorAll('#modal select[data-wp]').forEach(el => {
+        const k = +el.dataset.wp;
+        if (wpLocked(k))
+            return;
+        if (el.value)
+            picks[k] = el.value;
+        else
+            delete picks[k];
+    });
+    return { at: Date.now(), picks };
 }
 /** 5.1.1: World Boss setup in master control: each boss's name, HP, defense, start money, lives and summon size.
     Saved with the master control data, so every PC on the shared folder uses it. Runs already going keep their build. */
@@ -3728,6 +3939,17 @@ function masterAction(a, b) {
         renderMasterTw();
     else if (a === 'master-ws')
         renderMasterWs();
+    else if (a === 'master-wp')
+        renderMasterWp();
+    else if (a === 'master-wpsave') {
+        b.disabled = true;
+        Share.saveAdmin({ master: null, resets: {}, wp: readMasterWp() }).then(() => {
+            if (masterLive())
+                renderMasterWp('Boss of the week saved' + (Share.connected() ? ' for every PC.' : ' on this PC.'));
+            if ($('menu').classList.contains('on'))
+                renderBoards();
+        }).catch(masterFail(b, 'wpErr'));
+    }
     else if (a === 'master-wssave' || a === 'master-wsreset') {
         if (a === 'master-wsreset' && !b.dataset.armed) {
             b.dataset.armed = '1';
@@ -3850,7 +4072,7 @@ function renderProtectBar() {
     const show = loggedIn() && !isGuest() && (st === 'off' || st === 'paused' || st === 'error');
     el.classList.toggle('on', show);
     if (show)
-        el.innerHTML = `<b>Progress is only on this PC.</b><span>Connect the shared folder to protect it.</span>${st === 'paused'
+        el.innerHTML = `<b>Progress is only on this PC.</b><span>${st === 'error' ? 'The shared folder isn\'t available. Trying again by itself.' : 'Connect the shared folder to protect it.'}</span>${st === 'error' ? '<button class="btn small primary" data-act="share-sync">Try now</button>' : st === 'paused'
             ? '<button class="btn small primary" data-act="share-resume">Reconnect</button>' : '<button class="btn small primary" data-act="share-connect">Connect shared folder</button>'}`;
 }
 $('protectBar').addEventListener('click', (e) => {

@@ -1172,3 +1172,89 @@ button.cpcard:hover{transform:translateY(-2px);border-color:#ce93d8}
 .mbtns{display:flex;flex-wrap:wrap;gap:8px}
 .tfgrid label{justify-content:flex-start}.tfgrid select,.tfgrid input{height:40px;margin:0}
 .tfh{margin:4px 0 8px;font-size:15px}.tfgrid.mods{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+
+/* ---------- Phones and tablets (5.4, view.ts): body.mview = the compact layout, mvl wide, mvp tall (a narrow window on a computer) ---------- */
+html,body{overscroll-behavior:none}
+body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+#mInstall[hidden]{display:none}
+#rotate{display:none}
+@media (orientation:portrait){body.handheld #rotate{display:flex;position:fixed;inset:0;z-index:100;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:#141a28}#rotate h2,#rotate p{margin:0}}
+.appbar{display:none;position:fixed;left:50%;bottom:calc(8px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;align-items:center;gap:8px;background:#1f2a46;border:1px solid #3c5288;border-radius:14px;padding:8px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:14px;width:max-content;max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:center}
+.appbar.on{display:flex}
+.appbar .btn{min-height:40px}
+#updBar.on{z-index:61}
+body:has(#game.on) #updBar{display:none} /* never in the middle of a game */
+#placeBar{display:none;position:absolute;z-index:3;gap:14px}
+#placeBar.on{display:flex}
+#placeBar button{width:48px;height:48px;border-radius:50%;border:3px solid #fff;color:#fff;font:900 22px/1 system-ui,sans-serif;background:#2e8b3a;box-shadow:0 3px 8px rgba(0,0,0,.6)}
+#placeBar #placeNo{background:#c62828}
+#placeBar button:disabled{background:#5c6470;opacity:.75}
+.ucard.arm{outline:3px solid #ffd93d;outline-offset:1px}
+body.touch #game kbd,body.touch #game .hk,body.mview #game .hk,body.mview #panel kbd{display:none}
+body.touch #info{display:none}
+body.handheld input,body.handheld select,body.handheld textarea{font-size:16px} /* smaller makes iPhones zoom in */
+body.handheld .iconbtn{min-width:40px;min-height:40px}
+body.mview #stage{display:contents}
+body.mview #game.on{display:grid;background:#10160e;--sw:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));--sh:calc(100vh - env(safe-area-inset-bottom));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@supports (height:100dvh){body.mview #game.on{--sh:calc(100dvh - env(safe-area-inset-bottom))}}
+body.mvl #game.on{--mw:min(calc((var(--sh) - 40px)*1.6),calc(var(--sw) - 236px));grid-template:"hud side" 40px "map side" minmax(0,1fr) "map bot" 58px / var(--mw) minmax(0,1fr)}
+body.mvp #game.on{grid-template:"hud" 44px "map" calc(var(--sw)*.625) "bot" 62px "side" minmax(0,1fr) / minmax(0,1fr)}
+body.mview .hudbar.top{grid-area:hud;height:auto;padding:0 8px;gap:8px;zoom:1}
+body.mview #boardWrap{grid-area:map;min-width:0}
+body.mview #side{grid-area:side;width:auto;min-width:0;border-left:0;padding:6px;gap:6px;zoom:1}
+body.mview .hudbar.bottom{grid-area:bot;height:auto;padding:0 8px;gap:8px;background:#2a1a0e;zoom:1}
+body.mview .hstat{font-size:17px;gap:4px;-webkit-text-stroke:0}
+body.mview .hstat img{width:18px;height:18px}
+body.mview .hudbar .hgroup{gap:9px}
+body.mview .hudbar .hgroup.right{gap:7px}
+body.mview .hround span,body.mview .hmap,body.mview #nextLabel,body.mview #abilBtn,body.mview #hoverName,body.mview #info{display:none}
+body.mview .hround::before{content:"R";font-size:13px;opacity:.7}
+body.mview .hround b{font-size:18px}
+body.mview .hround i{font-size:13px}
+body.mview .hclock{font-size:13px}
+body.mview .next{min-width:0;overflow:hidden}
+body.mview .chips{flex-wrap:nowrap}
+body.mview .roundgear{width:34px;height:34px;border-width:2px;position:relative}
+body.mview .roundgear::after{content:"";position:absolute;inset:-5px}
+body.mview .roundgear img{width:16px;height:16px}
+body.mview #bossbar.on{position:absolute;top:calc(100% + 4px);left:8px;right:8px;max-width:none;padding:2px 10px;pointer-events:none;opacity:.92}
+body.mview #roundBtn{width:92px;height:46px;border-radius:14px;flex-direction:row;gap:5px}
+body.mview .hudbar.bottom .hcenter{display:contents}
+body.mview #toasts{position:fixed;left:calc(8px + env(safe-area-inset-left));top:48px;width:calc(var(--mw,94vw) - 16px);height:auto;z-index:5}
+body.mview #toasts .toast{font-size:12.5px;padding:5px 12px;max-width:96%}
+body.mview #abilWrap{flex:1;min-width:0;overflow-x:auto}
+body.mview #abilWrap.closed #abilities{opacity:1;transform:none;pointer-events:auto}
+body.mview .abil{width:44px;height:44px;flex-shrink:0}
+body.mview #abilities{gap:5px}
+body.mview #shop,body.mview #heroShop.on{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+body.mvp #shop{grid-template-columns:repeat(5,minmax(0,1fr))}
+body.mview #heroShop{padding-bottom:5px}
+body.mview .woodbtn{padding:2px 6px;font-size:13px;min-height:36px}
+body.mview .shopbtn{border-width:2px;min-height:54px;min-width:0}
+body.mview .shopbtn canvas,body.mview .shopbtn.hero canvas{width:34px;height:34px}
+body.mview .shopbtn .pr{font-size:12px;white-space:nowrap}
+body.mview .shopbtn.locked .pr{font-size:9px}
+body.mview .shopbtn.locked .pr img{width:8px;height:8px}
+body.mview .sidefoot{padding:0}
+body.mview #panel{position:fixed;top:0;right:0;bottom:0;left:auto;z-index:8;zoom:1;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0}
+body.mvl #panel{width:calc(100vw - env(safe-area-inset-left) - var(--mw))}
+body.mvp #panel{width:auto;left:0;top:calc(44px + var(--sw)*.625)}
+body.mview .tp{border-width:3px;border-radius:14px;height:100%;box-shadow:none}
+body.mview #tipCard{left:8px;right:auto!important;top:8px!important;max-height:calc(100vh - 16px);overflow:hidden}
+body.mview #tipCard::after,body.mview #tipCard .hskills{display:none}
+body.mview #modal{padding:8px max(8px,env(safe-area-inset-right)) 8px max(8px,env(safe-area-inset-left))}
+body.mview .card{padding:14px 16px;border-radius:14px;max-height:calc(100vh - 16px);zoom:1}
+@supports (height:100dvh){body.mview .card{max-height:calc(100dvh - 16px)}}
+body.mview .card.authcard{padding:0}
+body.mview .authmain{max-height:calc(100vh - 16px);padding:14px 18px}
+body.mview .card.authcard .auth{min-height:0}
+body.mview #menu{padding:10px max(12px,env(safe-area-inset-right)) 70px max(12px,env(safe-area-inset-left));zoom:1}
+body.mview .menuhead{gap:10px}
+body.mview .menuhead > img{width:36px;height:36px}
+body.mview .menuhead .title{font-size:24px}
+body.mview .menuhead .actions{flex-wrap:wrap;gap:6px}
+body.mview .mtable{overflow-x:auto}
+body.mview #tree{padding:10px max(12px,env(safe-area-inset-right)) 24px max(12px,env(safe-area-inset-left));zoom:1}
+body.mview .setting{gap:10px}
+body.mvl .sidefoot{display:none} /* sound is in Settings, help on the home page */
+body.mview:has(#bossbar.on) #toasts{top:78px}

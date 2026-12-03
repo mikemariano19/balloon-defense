@@ -5,7 +5,8 @@
    both 7:30 AM to 5:00 PM; master control can change the days and hours (WB_SCHED, profile.ts). Each day has its own
    board. The champion (gold on the Elite board, or on the Normal board if nobody played Elite) is announced one minute
    after the later of the two fights ends and wears the World Boss Legend border until the next champion is announced.
-   Every PC works out the same boss and map from the week number, so no server is needed.
+   Every PC works out the same boss and map from the week number, so no server is needed. Master control can pick the
+   boss of a week instead (WB_PICKS, profile.ts).
    No DOM access at load time, so the tests can load this file too. */
 const WB_EPOCH = Date.UTC(2026, 0, 2, 9, 0, 0); // Friday 2 Jan 2026, 5:00 PM in the Philippines
 const WB_WEEK_MS = 7 * 864e5;
@@ -105,14 +106,19 @@ function wbRunOf(p, k, elite = true) {
 }
 /** A player's score (damage) for one day of event k (else 0). */
 function wbScoreOf(p, k, elite = true) { const h = wbRunOf(p, k, elite); return h ? +h.d : 0; }
-/** The boss and map of event k. One of 16 pairs, picked at random, never the same pair two weeks in a row. */
-function wbPick(k) {
+/** The random boss and map of event k. One of 16 pairs, never the same pair two weeks in a row. */
+function wbAutoPick(k) {
     let c = 0;
     for (let i = 0; i <= Math.max(0, k); i++) {
         const r = rng(i * 7919 + 101)();
         c = i === 0 ? Math.floor(r * 16) : (c + 1 + Math.floor(r * 15)) % 16;
     }
     return { k, combo: c, boss: WB_BOSSES[c % 4], map: WB_MAPS[Math.floor(c / 4)] };
+}
+/** The boss and map of event k: the boss picked in master control if there is one, else the random one. */
+function wbPick(k) {
+    const p = wbAutoPick(k), i = WB_BOSSES.findIndex(b => b.id === (typeof WB_PICKS === 'undefined' ? {} : WB_PICKS)[k]);
+    return i < 0 ? p : { k, combo: p.combo - p.combo % 4 + i, boss: WB_BOSSES[i], map: p.map };
 }
 /** One day's board: each player's best run. Wins (all 5 tiers popped) first, fastest, then most lives left; then the
     rest by damage. */

@@ -33,7 +33,8 @@ function loadEngine(opts = {}) {
     onVictory: () => log.push({ ev: 'victory' }),
   };
   if (opts.storage !== false) ctx.localStorage = opts.storageObj || fakeStorage();
-  Object.assign(ctx, { setTimeout: () => 0, clearTimeout: () => {}, URL });
+  // only short waits (a file write tried again, opts.timers: every wait) run; delayed saves and syncs don't
+  Object.assign(ctx, { setTimeout: (fn, ms) => (opts.timers || ms <= 300 ? setTimeout(fn, ms) : 0), clearTimeout: t => clearTimeout(t), URL });
   vm.createContext(ctx);
   const code = ['data.js', 'heroes.js', 'engine.js', 'profile.js', 'share.js', 'worldboss.js', 'chat.js'].map(f => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')).join('\n;\n')
     // same behaviour as ui.js onGameOver, minus the DOM

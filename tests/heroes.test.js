@@ -446,3 +446,15 @@ test('World Boss: heroes join, level up, and never slow or stun the boss', () =>
   assert.ok(!(boss.frozen > 0) && !(boss.rootT > 0), 'the boss shakes off stuns and roots');
   assert.strictEqual(E.heroSlow(boss), 1);
 });
+
+test('hero auras: a tower touching the edge of the aura gets the buffs', () => {
+  for (const [id, type, lv, n] of [['fern', 'dart', 4, 1.1], ['willow', 'tesla', 5, 1.32]]) {
+    const E = fresh();
+    const t = place(E, id), reach = 150 + E.halfSize(type);
+    const edge = E.newTower(type, t.x + reach, t.y), out = E.newTower(type, t.x + reach + 1, t.y);
+    E.game.towers.push(edge, out);
+    setLevel(E, t, lv);
+    assert.deepStrictEqual([edge.heroBuffed, out.heroBuffed], [true, false], id);
+    assert.ok(Math.abs(edge.s.rate - out.s.rate / n) < 1e-9, id + ' ' + edge.s.rate);
+  }
+});

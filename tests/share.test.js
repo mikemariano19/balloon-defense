@@ -139,3 +139,52 @@ test('fast updates (5.2.1): a PC touches the marker, the others sync at their ne
   assert.strictEqual(await B.Share.watch(folder), false, 'nothing new: no extra sync');
   assert.strictEqual(folder.sub('balloon-defense-players').files.size, 3, 'two player files and the marker (the marker is not read as a player)');
 });
+
+test('shared folder: reconnects by itself after an error; a busy file or a hung drive does not disconnect it for good', async () => {
+  const folder = fakeFolder(), E = loadEngine({ storageObj: fakeStorage() }), S = E.Share;
+  E.createProfile({ name: 'Alice' });
+  S.handle = folder;
+  await S.sync();
+  assert.strictEqual(S.state, 'on');
+  // the network drops, then comes back
+  const get = folder.getDirectoryHandle;
+  folder.getDirectoryHandle = async () => { throw new Error('network path'); };
+  await S.sync();
+  assert.strictEqual(S.state, 'error');
+  const t0 = Date.now();
+  assert.strictEqual(await S.retry(t0), false);
+  assert.strictEqual(S.retryAt, t0 + 3000, 'tries again after 3 s');
+  assert.strictEqual(await S.retry(t0 + 3000), false);
+  assert.strictEqual(S.retryAt, t0 + 9000, 'then waits 6 s');
+  folder.getDirectoryHandle = get;
+  assert.strictEqual(await S.retry(t0 + 8999), false, 'not yet');
+  assert.strictEqual(await S.retry(t0 + 9000), true);
+  assert.strictEqual(S.state, 'on');
+  // the browser took the permission away, and gave it back
+  S.state = 'error';
+  folder.queryPermission = async () => 'prompt';
+  await S.retry(t0, true);
+  assert.strictEqual(S.state, 'paused');
+  folder.queryPermission = async () => 'granted';
+  assert.strictEqual(await S.retry(t0, true), true);
+  // one player file in use: still connected; only the third failed save in a row counts
+  const dir = folder.sub('balloon-defense-players'), gf = dir.getFileHandle;
+  dir.getFileHandle = async (n, o) => { const h = await gf(n, o); if (/^p-/.test(n)) h.createWritable = async () => { throw Object.assign(new Error('in use'), { name: 'NoModificationAllowedError' }); }; return h; };
+  await S.sync(); await S.sync();
+  assert.strictEqual(S.state, 'on');
+  await S.sync();
+  assert.strictEqual(S.state, 'error');
+  dir.getFileHandle = gf;
+  assert.strictEqual(await S.retry(t0, true), true);
+  // a drive that never answers: that sync is given up (90 s, here 90 ms), and later ones still run
+  E.ctx.setTimeout = (fn, ms) => setTimeout(fn, ms / 1000);
+  let wake;
+  folder.getDirectoryHandle = () => new Promise(r => { wake = r; });
+  await S.sync();
+  assert.deepStrictEqual([S.state, S.error], ['error', 'the folder is not answering']);
+  folder.getDirectoryHandle = get;
+  assert.strictEqual(await S.retry(t0, true), true);
+  wake(dir); // the late answer changes nothing
+  await new Promise(r => setTimeout(r, 20));
+  assert.strictEqual(S.state, 'on');
+});

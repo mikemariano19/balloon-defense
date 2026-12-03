@@ -430,7 +430,7 @@ const TD = {
                 { n: 'Polar Vortex', c: 4200, d: 'Balloons stay 50% slower, +30 range', a: s => { s.permaslow = Math.max(s.permaslow, 0.5); s.range += 30; } },
                 { n: 'Winter\'s Grip', c: 16000, d: 'Freezes blimps for a moment, 2 damage', a: s => { s.freezeBlimp = 0.5; s.dmg = Math.max(s.dmg, 2); } }]
         ] },
-    signal: { name: 'Signal Tower', cost: 500, size: 3, r: 27, color: '#26a69a', unlock: 3, support: true, desc: 'Doesn\'t attack. Boosts every tower inside its aura.',
+    signal: { name: 'Signal Tower', cost: 500, size: 3, r: 27, color: '#26a69a', unlock: 3, support: true, desc: 'Doesn\'t attack. Boosts every tower its aura touches.',
         ability: { name: 'Rally', desc: 'Towers in the aura attack twice as fast for 6 seconds.', cd: 50 },
         base: { mode: 'aura', aura: 110, buffRange: 0, buffRate: 0, buffDmg: 0, buffPierce: 0, buffCamo: false, buffCd: 0 },
         paths: [
@@ -520,6 +520,11 @@ const PATH_COL = ['#4fc3f7', '#ffb74d', '#ba68c8'];
 /** Release notes, newest first (the News panel on the home page). */
 const NEWS = [
     { v: '5.3.1', date: '2026-12-01', items: [
+            'Phones and tablets: play in landscape with touch. Drag a tower, then tap the check mark. Hold a tower to read about it; tap an upgrade once to read it and again to buy. The game can be installed and works offline.',
+            'Settings: View. Auto, Mobile, Tablet or Computer.',
+            'Shared folder: reconnects by itself after a network problem. A file in use for a moment no longer disconnects it.',
+            'Master control: Boss of the week. Pick the World Boss of this week and the next 7, or leave a week random.',
+            'Signal Tower and hero auras: a tower now gets the buffs (Rally too) when any part of it touches the aura. Before, its center had to be inside.',
             'Play as guest: a button on the sign-in page to try the game without a profile. Every tower is open. Progress lasts only while the tab is open; World Boss fights, chat and ranks need a profile.',
             'Master control: Test fight. Fight any boss on any map, Normal or Elite, from round 1 or straight at a tier, with any boss modifiers (Speed, Swarm, Strength, Gold gain, Boss aura DEF). Nothing is saved.',
             'Heroes are much stronger. Damage grows with their level, towers within 150 px attack faster from level 4, abilities hit far harder (blimps and bosses most), and every X ability makes bosses take 25% more damage for 10 s. After level 10 they earn mastery: up to +100% damage.',

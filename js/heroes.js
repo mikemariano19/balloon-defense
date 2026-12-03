@@ -116,7 +116,7 @@ function heroBuffs(t, s) {
     if (TD[t.type].hero || TD[t.type].support)
         return;
     const h = heroTower(), lv = h ? heroLevel(h) : 0, buff = game.heroBuff || {};
-    const near = (R) => Math.hypot(h.x - t.x, h.y - t.y) <= R;
+    const near = (R) => inAura(h, t, R);
     const aura = h && lv >= 4 && near(HERO_AURA);
     if (aura) {
         s.rate /= lv >= 9 && h.type !== 'flint' ? 1.2 : 1.1;
