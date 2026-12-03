@@ -53,6 +53,9 @@ for (const [name, w, h] of DEVICES)
     });
     await shot(page, name + '-game');
     assert.deepStrictEqual(bad, []);
+    assert.strictEqual(await page.evaluate(() => new Set([...document.querySelectorAll('#shop .shopbtn')].map(b => Math.round(b.getBoundingClientRect().left))).size), 2, '2 towers across');
+    await page.evaluate(() => document.querySelector('#shop').lastElementChild.scrollIntoView());
+    assert.ok(await page.evaluate(() => document.querySelector('#shop').lastElementChild.getBoundingClientRect().bottom <= document.getElementById('side').getBoundingClientRect().bottom + 1), 'the last tower can be reached');
     // a free spot near the middle
     const at = await page.evaluate(() => { let best = null; for (let x = 100; x < 860; x += 12) for (let y = 100; y < 500; y += 12) if (!spotProblem('dart', x, y)) { const d = Math.hypot(x - 480, y - 300); if (!best || d < best.d) best = { x, y, d }; } const r = cv.getBoundingClientRect(); return { x: r.left + best.x * r.width / W, y: r.top + best.y * r.height / H, n: game.towers.length }; });
     await page.locator('.shopbtn[data-type="dart"]').tap();

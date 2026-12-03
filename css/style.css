@@ -1197,7 +1197,7 @@ body.handheld .iconbtn{min-width:40px;min-height:40px}
 body.mview #stage{display:contents}
 body.mview #game.on{display:grid;background:#10160e;--sw:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));--sh:calc(100vh - env(safe-area-inset-bottom));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 @supports (height:100dvh){body.mview #game.on{--sh:calc(100dvh - env(safe-area-inset-bottom))}}
-body.mvl #game.on{--mw:min(calc((var(--sh) - 40px)*1.6),calc(var(--sw) - 236px));grid-template:"hud side" 40px "map side" minmax(0,1fr) "map bot" 58px / var(--mw) minmax(0,1fr)}
+body.mvl #game.on{--mw:min(calc((var(--sh) - 40px)*1.6),calc(var(--sw) - 150px));grid-template:"hud side" 40px "map side" minmax(0,1fr) "map bot" auto / var(--mw) minmax(0,1fr)}
 body.mvp #game.on{grid-template:"hud" 44px "map" calc(var(--sw)*.625) "bot" 62px "side" minmax(0,1fr) / minmax(0,1fr)}
 body.mview .hudbar.top{grid-area:hud;height:auto;padding:0 8px;gap:8px;zoom:1}
 body.mview #boardWrap{grid-area:map;min-width:0}
@@ -1227,6 +1227,14 @@ body.mview #abilWrap.closed #abilities{opacity:1;transform:none;pointer-events:a
 body.mview .abil{width:44px;height:44px;flex-shrink:0}
 body.mview #abilities{gap:5px}
 body.mview #shop,body.mview #heroShop.on{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+body.mvl #shop,body.mvl #heroShop.on{grid-template-columns:repeat(2,minmax(0,1fr))} /* 2 across, scrolls up and down, like a tablet held sideways */
+body.mvl #side{overscroll-behavior:contain}
+body.mvl .shopbtn:not(.one) canvas,body.mvl .shopbtn.hero:not(.one) canvas{width:44px;height:44px}
+body.mvl .hudbar.bottom{flex-wrap:wrap;padding:6px 8px 9px;gap:6px}
+body.mvl #abilWrap{flex:1 0 97px}
+body.mvl #abilWrap.none{display:none}
+body.mvl #roundWrap{flex:1 0 92px}
+body.mvl #roundBtn{width:100%}
 body.mvp #shop{grid-template-columns:repeat(5,minmax(0,1fr))}
 body.mview #heroShop{padding-bottom:5px}
 body.mview .woodbtn{padding:2px 6px;font-size:13px;min-height:36px}
@@ -1237,7 +1245,7 @@ body.mview .shopbtn.locked .pr{font-size:9px}
 body.mview .shopbtn.locked .pr img{width:8px;height:8px}
 body.mview .sidefoot{padding:0}
 body.mview #panel{position:fixed;top:0;right:0;bottom:0;left:auto;z-index:8;zoom:1;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0}
-body.mvl #panel{width:calc(100vw - env(safe-area-inset-left) - var(--mw))}
+body.mvl #panel{width:max(calc(100vw - env(safe-area-inset-left) - var(--mw)),calc(284px + env(safe-area-inset-right)))}
 body.mvp #panel{width:auto;left:0;top:calc(44px + var(--sw)*.625)}
 body.mview .tp{border-width:3px;border-radius:14px;height:100%;box-shadow:none}
 body.mview #tipCard{left:8px;right:auto!important;top:8px!important;max-height:calc(100vh - 16px);overflow:hidden}

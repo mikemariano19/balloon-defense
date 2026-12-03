@@ -1,5 +1,5 @@
 // Made by tools/make-sw.js (npm run build). Don't edit.
-const CACHE = 'balloon-defense-9c5a38aa0953';
+const CACHE = 'balloon-defense-d99217885fe2';
 const FILES = [
  "assets/balloons/black.svg",
  "assets/balloons/blimp.svg",
